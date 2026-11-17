@@ -38,11 +38,13 @@ public class TailService {
     }
 
     public HashMap<Integer, Boolean> setAllSemafors(List<Talon> talonsForToday) {
-	    semafor.entrySet().stream().forEach(entry-> {
-	    	entry.setValue(talonsForToday.stream()
-				.filter(talon -> talon.getProcedure().getId() == entry.getKey())
+	    // Iterate over all procedures (not only those known at startup),
+	    // so procedures created while the server runs get a signal too.
+	    procedureService.getAll().stream().forEach(procedure -> {
+	    	semafor.put(procedure.getId(), talonsForToday.stream()
+				.filter(talon -> talon.getProcedure().getId() == procedure.getId())
 				.filter(talon -> talon.getActivity().equals(Activity.ON_PROCEDURE))
-				.count() < procedureService.getProcedure(entry.getKey()).getNumber()
+				.count() < procedure.getNumber()
 			);
 		});
 	    return semafor;
@@ -53,7 +55,13 @@ public class TailService {
     }
 
     public boolean getSemaforSignal(int procedureId) {
-        return this.semafor.get(procedureId);
+        Boolean signal = this.semafor.get(procedureId);
+        if (signal == null) {
+            // procedure was added after startup - calculate its signal now
+            this.setAllSemafors(talonService.getTalonsForToday());
+            signal = this.semafor.get(procedureId);
+        }
+        return signal != null && signal;
     }
 
     public Tail getTail(int procedureId) {
