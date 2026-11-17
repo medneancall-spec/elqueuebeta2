@@ -46,9 +46,9 @@
     </div>
 </div>
 <div class="container">
-  <div [ngClass]="{'row': true, 'alert-secondary': appointment.appointment % 2 != 0}" 
+  <div [ngClass]="{'row': true, 'alert-secondary': appointment.striped}" 
     *ngFor="let appointment of appointments">
-    <div class="col-1 pt-1">{{appointment.appointment}}:00</div>
+    <div class="col-1 pt-1">{{appointment.label}}</div>
     <div class="col">
       <div class="form-inline pt-1">
         <div *ngFor="let item of appointment.items">
@@ -78,7 +78,7 @@
         <tbody *ngFor="let item of items" 
             [hidden]="isHiddenRow(item)">
             <tr (click)="item.expanded=!item.expanded" id="row-{{item.id}}" [ngStyle]="{'cursor': 'pointer'}"
-                [ngClass]="{'table-secondary': item.appointed % 2 != 0}">
+                [ngClass]="{'table-secondary': item.striped}">
                 <td><i [ngClass]="{'fa': true, 'fa-caret-right': !item.expanded, 'fa-caret-down': item.expanded }"></i></td>
                 <td>{{item.person.fullName}}</td>
                 <td><i *ngIf="item?.hotel" class="fa fa-bed text-success" aria-hidden="true"></i></td>
@@ -90,7 +90,7 @@
                 <td><span class="text-{{getTimeDiffClass(item.delta)}}">{{item.delta != null
                         ? item.delta + ' хв.' : ''}}</span></td>
                 <td>{{item.startActivity | date: 'HH:mm'}}</td>
-                <td>{{item.appointed}}:00</td>
+                <td>{{item.appointedLabel}}</td>
                 <td>{{item?.days}}</td>
             </tr>
             <tr [hidden]="!item.expanded">
@@ -209,7 +209,7 @@
         Статус: <strong>{{Status[item?.status].text}}</strong> <br />
         Баланс: <strong>{{item?.balance}} грн.</strong> <br />
         Прогрес: <strong>{{getProgress(item?.talons)}}</strong> <br />
-        Назначено: <strong>{{item?.appointed}}:00</strong> <br />
+        Назначено: <strong>{{item?.appointedLabel}}</strong> <br />
         Початок: <strong>{{item?.startActivity | date: 'HH:mm'}}</strong> <br />
         Очікування: <span class="text-{{getTimeDiffClass(item?.delta)}}">{{item?.delta !=
             null ? item?.delta + ' хв.' : ''}}</span> <br />

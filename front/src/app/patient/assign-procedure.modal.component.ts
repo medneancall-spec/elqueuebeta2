@@ -4,6 +4,7 @@ import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
 
 import { Procedure } from '../_models/index';
 import { ProcedureService, PatientService, AlertService } from '../_services/index';
+import { APPOINTED_SLOTS } from '../_helpers/index';
 
 @Component({
     templateUrl: './assign-procedure.modal.component.html',
@@ -13,6 +14,7 @@ export class PatientAssignProcedureModalComponent implements IModalDialog {
     data: any;
     procedures: Procedure[];
     sub: Subscription;
+    appointedSlots = APPOINTED_SLOTS;
 
     @ViewChild('f') myForm;
     constructor(
@@ -30,7 +32,7 @@ export class PatientAssignProcedureModalComponent implements IModalDialog {
         }, { text: 'Скасувати', buttonClass: 'btn btn-secondary' }];
         this.data = options.data;
         this.data.date = (new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000)).toISOString().slice(0, -14);
-        this.data.appointed = 9;
+        this.data.appointed = 9 * 60;
         this.sub = this.procedureService.getAll().subscribe(data => {
             this.procedures = data;
             this.data.procedureId = this.procedures[0].id;

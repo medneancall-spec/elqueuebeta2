@@ -2,6 +2,7 @@ import { Component, ComponentRef, ViewChild } from '@angular/core';
 import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
 
 import { PatientService, AlertService } from '../_services/index';
+import { APPOINTED_SLOTS } from '../_helpers/index';
 
 @Component({
     templateUrl: './assign-procedures-on-date.modal.component.html',
@@ -9,6 +10,7 @@ import { PatientService, AlertService } from '../_services/index';
 export class PatientAssignProceduresOnDateModalComponent implements IModalDialog {
 
     data: any;
+    appointedSlots = APPOINTED_SLOTS;
 
     @ViewChild('f') myForm;
     constructor(
@@ -26,7 +28,7 @@ export class PatientAssignProceduresOnDateModalComponent implements IModalDialog
         this.data = options.data;
         this.data.date = (new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000 + 24 * 60 * 60 * 1000)
             ).toISOString().slice(0, -14);
-        this.data.appointed = 9;
+        this.data.appointed = 9 * 60;
     }
 
     submit(f, options) {

@@ -5,6 +5,7 @@ import * as moment from 'moment';
 
 import { Status, Activity } from '../_storage/index';
 import { PatientsQueueService, AuthService } from '../_services/index';
+import { appointedToMinutes, formatAppointed } from '../_helpers/index';
 
 import { PatientIncomeModalComponent } from '../patient/income.modal.component';
 import { PatientAssignProcedureModalComponent } from '../patient/assign-procedure.modal.component';
@@ -224,7 +225,12 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
     load(itemId: string = null) {
         this.loading = true;
         this.sub = this.service.getAll(this.date).subscribe(data => {
-            data.forEach(x => { x.fullName = x.person.fullName; });
+            data.forEach(x => {
+                x.fullName = x.person.fullName;
+                // old records store hours (8..16), new ones minutes from midnight
+                x.appointed = appointedToMinutes(x.appointed);
+                x.appointedLabel = formatAppointed(x.appointed);
+            });
             this.items = data.sort(sort_by('appointed', 'fullName'));
             this.appointments = [];
             const appointmentsObj = {};
@@ -234,9 +240,18 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
                 appointmentsObj[x.appointed].push(i);
                 i++;
             });
+            let group = 0;
             // tslint:disable-next-line:forin
             for (const prop in appointmentsObj) {
-                this.appointments.push({ appointment: parseInt(prop), items: appointmentsObj[prop] });
+                const striped = group % 2 !== 0;
+                appointmentsObj[prop].forEach(idx => { data[idx].striped = striped; });
+                this.appointments.push({
+                    appointment: parseInt(prop),
+                    label: formatAppointed(parseInt(prop)),
+                    striped: striped,
+                    items: appointmentsObj[prop]
+                });
+                group++;
             }
             this.totalPatients = data.length;
             this.hotelPatients = data.filter( x => x.hotel ).length;

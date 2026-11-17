@@ -4,6 +4,7 @@ import { Subscription } from 'rxjs/Subscription';
 
 import { ProcedureService, PatientService, AlertService } from '../_services/index';
 import { Patient } from '../_models/index';
+import { APPOINTED_SLOTS, currentAppointedSlot } from '../_helpers/index';
 
 @Component({
     templateUrl: './create-patient.modal.component.html'
@@ -21,6 +22,7 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
     creating = false;
     search = '';
     patientId: string = null;
+    appointedSlots = APPOINTED_SLOTS;
 
     @ViewChild('f') myForm;
     constructor(
@@ -35,8 +37,7 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
             this.procedures = data;
             this.data.procedureId = this.procedures[0].id;
             this.data.date = new Date().toISOString().split('T').shift();
-            const hours = new Date().getHours();
-            this.data.appointed = hours < 8 ? 8 : hours > 16 ? 16 : hours;
+            this.data.appointed = currentAppointedSlot();
             this.data.activate = true;
         });
 
