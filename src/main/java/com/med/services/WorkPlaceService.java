@@ -98,6 +98,16 @@ public class WorkPlaceService {
         talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
         dispatcherService.invalidate();
 
+        // "one of the group" (i.e. Hilt / MLS / ultrasound): the other procedures of the group are off for today
+        for (Talon sibling : queueRulesService.siblingsToDeactivate(talon, talonService.getTalonsForToday().stream()
+                .filter(t -> t.getPatientId().equals(talon.getPatientId())).collect(Collectors.toList()))) {
+            sibling.setActivity(Activity.NON_ACTIVE);
+            sibling.setDesc((sibling.getDesc() == null ? "" : sibling.getDesc()) + doctor.getFullName() + ", "
+                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
+                + " - не активна: обрано «" + talon.getProcedure().getName() + "».<br/><br/>");
+            talonService.saveTalon(sibling);
+        }
+
         talon.setDesc(doctor.getFullName() + ", "
     		+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
             + " - процедуру розпочато.<br/><br/>");

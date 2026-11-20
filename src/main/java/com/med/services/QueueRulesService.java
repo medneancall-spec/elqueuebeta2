@@ -61,6 +61,36 @@ public class QueueRulesService {
         return talon.getActivity() == Activity.EXECUTED || talon.getActivity() == Activity.ON_PROCEDURE;
     }
 
+    // ------------------------------------------------------------------ "one of the group"
+
+    /** True if both procedures are in the same "one of" group (and are different procedures). */
+    public boolean sameOneOfGroup(int a, int b) {
+        if (a == b) return false;
+        Card ca = card(a), cb = card(b);
+        return ca != null && cb != null && ca.group() != null && ca.group().equals(cb.group());
+    }
+
+    /** Another procedure of the talon's group is already running or done today. */
+    public boolean groupAlreadyChosen(Talon talon, List<Talon> dayTalons) {
+        return dayTalons.stream().anyMatch(o -> o != talon && (o.getId() == null || !o.getId().equals(talon.getId()))
+            && sameOneOfGroup(procId(talon), procId(o)) && doneOrRunning(o));
+    }
+
+    /** Talons of the same group to switch off when "started" begins. */
+    public List<Talon> siblingsToDeactivate(Talon started, List<Talon> dayTalons) {
+        return dayTalons.stream()
+            .filter(o -> o.getId() != null && !o.getId().equals(started.getId()))
+            .filter(o -> sameOneOfGroup(procId(started), procId(o)))
+            .filter(o -> o.getActivity() == Activity.ACTIVE || o.getActivity() == Activity.INVITED
+                || o.getActivity() == Activity.TEMPORARY_NA)
+            .collect(Collectors.toList());
+    }
+
+    /** A switched-off sibling of a chosen group is not "pending" for the other rules. */
+    private boolean skippedSibling(Talon other, List<Talon> dayTalons) {
+        return other.getActivity() == Activity.NON_ACTIVE && groupAlreadyChosen(other, dayTalons);
+    }
+
     /**
      * Returns the name of the procedure that blocks this talon right now, or null if it is allowed.
      * dayTalons - all talons of the same patient for the same day.
@@ -73,13 +103,13 @@ public class QueueRulesService {
             for (Talon other : dayTalons) {
                 if (other.getId() != null && other.getId().equals(talon.getId())) continue;
                 Card oc = card(procId(other));
-                if (pending(other) && (oc == null || !oc.isLast())) return "усі інші процедури";
+                if (pending(other) && !skippedSibling(other, dayTalons) && (oc == null || !oc.isLast())) return "усі інші процедури";
             }
         }
         for (Talon other : dayTalons) {
             if (other.getId() != null && other.getId().equals(talon.getId())) continue;
             int otherId = procId(other);
-            if (list(card.getMustBeDoneBefore()).contains(otherId) && pending(other)) {
+            if (list(card.getMustBeDoneBefore()).contains(otherId) && pending(other) && !skippedSibling(other, dayTalons)) {
                 return other.getProcedure().getName();
             }
             if (list(card.getNotSameDay()).contains(otherId) && doneOrRunning(other)) {

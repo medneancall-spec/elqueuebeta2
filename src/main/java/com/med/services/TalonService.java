@@ -222,6 +222,8 @@ public class TalonService {
     		patientService.savePatient(patient);
     		List<Integer> free = procedureService.getFreeProcedures();
     		talons.stream().forEach(talon -> {
+				// "one of the group": do not switch back the siblings of an already chosen procedure
+				if (queueRulesService.groupAlreadyChosen(talon, talons)) return;
 				if (free.contains(Integer.valueOf(talon.getProcedureId()))) {
 					this.setActivity(talon.getId(), Activity.ACTIVE);
 				}
