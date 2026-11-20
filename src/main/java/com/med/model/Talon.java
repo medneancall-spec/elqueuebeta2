@@ -20,6 +20,15 @@ public class Talon {
     private String desc;
     private int appointed;
     private LocalDateTime plannedEnd;   // estimated end: start + zones x minutes per zone (+ preparation)
+    private int plannedZones;           // zones entered at start (the actual number is "zones" at the end)
+
+    public int getPlannedZones() {
+        return plannedZones;
+    }
+
+    public void setPlannedZones(int plannedZones) {
+        this.plannedZones = plannedZones;
+    }
     @Transient
     private String waitingFor;
 
