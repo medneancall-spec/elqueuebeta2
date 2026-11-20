@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Transient;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.lang.Nullable;
 
@@ -18,6 +19,16 @@ public class Talon {
     private int zones = 1;
     private String desc;
     private int appointed;
+    @Transient
+    private String waitingFor;   // name of the procedure this talon has to wait for (ordering rules)
+
+    public String getWaitingFor() {
+        return waitingFor;
+    }
+
+    public void setWaitingFor(String waitingFor) {
+        this.waitingFor = waitingFor;
+    }
     private LocalDateTime start;
     private LocalDateTime executionTime;
     @Nullable

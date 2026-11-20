@@ -7,7 +7,7 @@
                         <div class="input-group-text">Дата</div>
                     </div>
                     <input type="date" class="form-control" name="date" [(ngModel)]="data.date" #date="ngModel"
-                    required />
+                    required (change)="loadSlotCounts()" />
                 </div>
                 <div *ngIf="f.submitted && !date.valid" class="help-block text-danger">Поле обов`язкове</div>
             </div>
@@ -17,10 +17,14 @@
                         <div class="input-group-text">Час</div>
                         <select class="form-control" name="appointed" [(ngModel)]="data.appointed" 
                             #appointed="ngModel" required>
-                            <option *ngFor="let slot of appointedSlots" [ngValue]="slot.value">{{slot.label}}</option>
+                            <option *ngFor="let slot of appointedSlots" [ngValue]="slot.value">{{slotLabel(slot, slotCounts)}}</option>
                         </select>
                     </div>
                 </div>
+            </div>
+            <div class="col-12 mt-1 text-warning" *ngIf="(slotCounts[data.appointed] || 0) >= slotLimit">
+                <i class="fa fa-exclamation-triangle"></i> На цей час уже записано {{slotCounts[data.appointed]}} пацієнтів
+                (рекомендовано не більше {{slotLimit}} на півгодини). Краще обрати інший час.
             </div>
             <div *ngIf="f.submitted && !appointed.valid" class="help-block text-danger">Поле обов`язкове</div>
         </div>

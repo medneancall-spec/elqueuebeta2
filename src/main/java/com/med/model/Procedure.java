@@ -32,8 +32,26 @@ public class Procedure {
     private int minutesPerZone;  // for zoned procedures: time of one zone
     private int duration;        // for non-zoned procedures: whole procedure time
     private int prepTime;        // preparation / cleaning between patients
+    // Equipment / capacity data for queue planning
+    private String equipmentGroup;       // procedures with the same group share the same machines:
+                                         // occupancy is summed, capacity = max "number" in the group
+    private int capacityLinkProcedureId; // capacity is reduced by 1 while that procedure ...
+    private int capacityLinkThreshold;   // ... has at least this many patients on procedure
+    private int smallUnits;              // how many of the machines are limited in zones ...
+    private int smallUnitMaxZones;       // ... to this number of zones per patient
     @Transient
     private int today;
+
+    public String getEquipmentGroup() { return equipmentGroup; }
+    public void setEquipmentGroup(String equipmentGroup) { this.equipmentGroup = equipmentGroup; }
+    public int getCapacityLinkProcedureId() { return capacityLinkProcedureId; }
+    public void setCapacityLinkProcedureId(int id) { this.capacityLinkProcedureId = id; }
+    public int getCapacityLinkThreshold() { return capacityLinkThreshold; }
+    public void setCapacityLinkThreshold(int threshold) { this.capacityLinkThreshold = threshold; }
+    public int getSmallUnits() { return smallUnits; }
+    public void setSmallUnits(int smallUnits) { this.smallUnits = smallUnits; }
+    public int getSmallUnitMaxZones() { return smallUnitMaxZones; }
+    public void setSmallUnitMaxZones(int smallUnitMaxZones) { this.smallUnitMaxZones = smallUnitMaxZones; }
 
     public int getMinutesPerZone() {
         return minutesPerZone;

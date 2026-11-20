@@ -97,7 +97,14 @@ public class CommonController {
     }
     
     @GetMapping("/addzone/{talonId}")
-    public Talon addZone(@PathVariable(value = "talonId") String talonId) {
-    	return  workPlaceService.addZone(talonId);
+    public org.springframework.http.ResponseEntity<?> addZone(@PathVariable(value = "talonId") String talonId) {
+    	try {
+    		return org.springframework.http.ResponseEntity.ok(workPlaceService.addZone(talonId));
+    	} catch (IllegalStateException e) {
+    		// capacity rule (e.g. 2-channel electrotherapy unit), shown to the doctor as is
+    		return org.springframework.http.ResponseEntity.status(409)
+    			.contentType(new org.springframework.http.MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8))
+    			.body(e.getMessage());
+    	}
     }
 }

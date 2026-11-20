@@ -2,9 +2,9 @@
 import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
 import { Subscription } from 'rxjs/Subscription';
 
-import { ProcedureService, PatientService, AlertService } from '../_services/index';
+import { ProcedureService, PatientService, AlertService, PatientsQueueService } from '../_services/index';
 import { Patient } from '../_models/index';
-import { APPOINTED_SLOTS, currentAppointedSlot } from '../_helpers/index';
+import { APPOINTED_SLOTS, APPOINTED_SLOT_LIMIT, currentAppointedSlot, countBySlot, slotLabel } from '../_helpers/index';
 
 @Component({
     templateUrl: './create-patient.modal.component.html'
@@ -23,12 +23,16 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
     search = '';
     patientId: string = null;
     appointedSlots = APPOINTED_SLOTS;
+    slotCounts: { [slot: number]: number } = {};
+    slotLimit = APPOINTED_SLOT_LIMIT;
+    slotLabel = slotLabel;
 
     @ViewChild('f') myForm;
     constructor(
         private patientService: PatientService,
         private procedureService: ProcedureService,
-        private alertService: AlertService
+        private alertService: AlertService,
+        private queueService: PatientsQueueService
     ) { }
 
     dialogInit(_reference: ComponentRef<IModalDialog>, options: Partial<IModalDialogOptions<any>>) {
@@ -39,6 +43,7 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
             this.data.date = new Date().toISOString().split('T').shift();
             this.data.appointed = currentAppointedSlot();
             this.data.activate = true;
+            this.loadSlotCounts();
         });
 
         options.actionButtons = [{
@@ -53,6 +58,14 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
     ngOnDestroy() {
         if (this.subPatients) this.subPatients.unsubscribe();
         if (this.subProcedures) this.subProcedures.unsubscribe();
+    }
+
+    // how many patients are already booked per slot for the chosen date (non-blocking warning)
+    loadSlotCounts() {
+        if (!this.data || !this.data.date) { this.slotCounts = {}; return; }
+        this.queueService.getAll(this.data.date).subscribe(
+            list => { this.slotCounts = countBySlot(list); },
+            () => { this.slotCounts = {}; });
     }
 
     clearProcedure() {
