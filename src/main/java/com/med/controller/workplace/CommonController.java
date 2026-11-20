@@ -42,13 +42,30 @@ public class CommonController {
     /////////////////////////// START ////////////////////////////
 
     @RequestMapping("/start/{talonId}")
-    public Talon start(@PathVariable(value = "talonId") String talonId) {
+    public org.springframework.http.ResponseEntity<?> start(@PathVariable(value = "talonId") String talonId) {
+    	return this.startWithZones(talonId, null);
+    }
+
+    // zones are mandatory for zoned procedures
+    @RequestMapping("/start/{talonId}/{zones}")
+    public org.springframework.http.ResponseEntity<?> startWithZones(@PathVariable(value = "talonId") String talonId,
+    		@PathVariable(value = "zones") Integer zones) {
     	int doctorId = userService.getCurrentUserInfo().getId();
     	if (userService.isSuperAdmin() 
 			|| this.isAlowed(talonService.getTalon(talonId).getProcedure().getId(), doctorId)) {
-            return workPlaceService.start(talonId, doctorId);
+    		try {
+    			return org.springframework.http.ResponseEntity.ok(workPlaceService.start(talonId, doctorId, zones));
+    		} catch (IllegalArgumentException | IllegalStateException e) {
+    			return conflict(e.getMessage());
+    		}
         }
-    	return null;
+    	return org.springframework.http.ResponseEntity.ok().build();
+    }
+
+    private org.springframework.http.ResponseEntity<String> conflict(String message) {
+    	return org.springframework.http.ResponseEntity.status(409)
+			.contentType(new org.springframework.http.MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8))
+			.body(message);
     }
 
     //////////////////////////////// EXECUTE ///////////////////

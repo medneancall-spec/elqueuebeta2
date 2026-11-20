@@ -86,6 +86,16 @@ public class QueueRulesService {
         return getBlocker(talon, day) != null;
     }
 
+    // ------------------------------------------------------------------ timing
+
+    /** Estimated end of a started procedure, using the current procedure settings. */
+    public java.time.LocalDateTime plannedEnd(Talon talon) {
+        if (talon.getStart() == null) return null;
+        Procedure procedure = procedureService.getProcedure(procId(talon));
+        if (procedure == null) return null;
+        return talon.getStart().plusMinutes(procedure.estimateMinutes(talon.getZones()));
+    }
+
     // ------------------------------------------------------------------ capacity
 
     private boolean sameEquipment(Procedure a, int otherProcedureId) {
