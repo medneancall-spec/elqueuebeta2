@@ -128,6 +128,11 @@
                             [(ngModel)]="model.card.alwaysLast" />
                         <label class="form-check-label">Завжди остання (після всіх інших процедур дня)</label>
                     </div>
+                    <div class="form-group">
+                        <label for="oneOfGroup">Група «одна з» (однакова назва = за день робиться лише одна з процедур групи; решта стають не активні)</label>
+                        <input type="text" class="form-control" name="oneOfGroup" [(ngModel)]="model.card.oneOfGroup"
+                            placeholder="напр. hilt-млс-узт" />
+                    </div>
                     <div class="card mb-2">
                         <div class="card-header">
                             <h4>Процедури, що підлягають скасуванню після цієї процедури</h4>

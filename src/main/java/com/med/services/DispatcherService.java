@@ -211,7 +211,8 @@ public class DispatcherService {
                     if (t.getActivity() == Activity.INVITED) s.invitedProcedure = p.getId();
                 } else if (t.getActivity() == Activity.NON_ACTIVE || t.getActivity() == Activity.TEMPORARY_NA) {
                     // not active yet, but still blocks procedures that must wait for it
-                    s.pendingIds.add(p.getId());
+                    // (except switched-off siblings of a chosen "one of" group)
+                    if (!queueRulesService.groupAlreadyChosen(t, talons)) s.pendingIds.add(p.getId());
                 }
             }
             sims.add(s);
@@ -284,6 +285,10 @@ public class DispatcherService {
             s.freeAt = end;
             s.remaining.remove(best);
             s.pendingIds.remove(p.getId());
+            // "one of the group": the other procedures of the group are not needed today
+            final int chosen = p.getId();
+            s.remaining.removeIf(o -> queueRulesService.sameOneOfGroup(chosen, procId(o)));
+            s.pendingIds.removeIf(id -> queueRulesService.sameOneOfGroup(chosen, id));
             s.doneIds.add(p.getId());
             s.invitedProcedure = null;
             if (s.remaining.isEmpty()) active.remove(s);

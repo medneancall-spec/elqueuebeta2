@@ -26,7 +26,23 @@ public class Card {
     private Boolean alwaysLast;             // done after all other procedures of the day
                                             // i.e. manual therapy at the end of each treatment day
 
+    private String oneOfGroup;              // only one procedure of the group per day: when the doctor
+                                            // starts one, the others become NON_ACTIVE (i.e. Hilt / MLS / ultrasound)
+
     public Card() {}
+
+    public String getOneOfGroup() {
+        return oneOfGroup;
+    }
+
+    public void setOneOfGroup(String oneOfGroup) {
+        this.oneOfGroup = oneOfGroup;
+    }
+
+    /** Normalized group name or null. */
+    public String group() {
+        return (oneOfGroup == null || oneOfGroup.trim().isEmpty()) ? null : oneOfGroup.trim().toLowerCase();
+    }
 
     public Boolean getAlwaysLast() {
         return alwaysLast;
