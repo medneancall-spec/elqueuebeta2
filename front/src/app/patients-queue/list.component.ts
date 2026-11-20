@@ -190,6 +190,9 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
             end = moment({});
             diff = Math.floor(moment.duration(end.diff(start)).asMinutes());
             out += ' (' + diff + ' хв.)';
+            if (talon.plannedEnd) {
+                out += ', завершення ~' + moment(talon.plannedEnd, 'YYYY-MM-DDTHH:mm:ss.SSS').format('HH:mm');
+            }
         }
         if (talon.doctor) {
             out += ', ' + talon.doctor.fullName + ' (зон: ' + talon.zones + ')';

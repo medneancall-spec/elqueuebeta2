@@ -40,6 +40,7 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
     patientId: string;
     procedureId: number;
     procedureStarted = false;
+    startZones: number = null;   // mandatory for zoned procedures before start
     isUSI = false;
     model: any = { comment: '' };
 
@@ -264,16 +265,55 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
         this.alertService.subject.subscribe(() => { this.load(); });
     }
 
+    isZoned() {
+        return this.item && this.item.talon && this.item.talon.procedure && this.item.talon.procedure.zoned;
+    }
+
+    canStart() {
+        return !this.isZoned() || (this.startZones != null && this.startZones >= 1);
+    }
+
+    changeStartZones(delta: number) {
+        const z = (this.startZones || 0) + delta;
+        this.startZones = z < 1 ? 1 : z;
+    }
+
+    // estimated duration in minutes for the given number of zones (from procedure settings)
+    estimateMinutes(zones: number) {
+        const p = this.item && this.item.talon ? this.item.talon.procedure : null;
+        if (!p) return null;
+        const work = p.zoned ? (p.minutesPerZone || 0) * Math.max(zones || 0, 1) : (p.duration || 0);
+        const total = work + (p.prepTime || 0);
+        return total > 0 ? total : null;
+    }
+
+    estimateEnd(zones: number) {
+        const m = this.estimateMinutes(zones);
+        if (m == null) return '';
+        const d = new Date(Date.now() + m * 60000);
+        return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+    }
+
     startProcedure() {
+        if (!this.canStart()) {
+            this.alertService.error('Вкажіть кількість ділянок перед початком процедури');
+            return;
+        }
         this.loading = true;
-        this.subProcedure = this.service.startProcedure(this.item.talon.id).subscribe(data => {
-            if (data == null) {
-              this.router.navigate(['workplace']);
-            } else {
-              this.alertService.success('Процедуру розпочато.');
-              this.load();
-            }
-        });
+        this.subProcedure = this.service.startProcedure(this.item.talon.id, this.isZoned() ? this.startZones : null)
+            .subscribe(data => {
+                if (data == null) {
+                  this.router.navigate(['workplace']);
+                } else {
+                  this.alertService.success('Процедуру розпочато.');
+                  this.startZones = null;
+                  this.load();
+                }
+            },
+            error => {
+                this.alertService.error(error);
+                this.loading = false;
+            });
     }
 
     cancelProcedure() {

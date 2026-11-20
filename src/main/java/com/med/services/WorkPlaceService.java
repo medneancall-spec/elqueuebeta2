@@ -59,11 +59,27 @@ public class WorkPlaceService {
     QueueRulesService queueRulesService;
 
     public Talon start(String talonId, int doctorId) {
+        return start(talonId, doctorId, null);
+    }
+
+    /**
+     * Start a procedure. For zoned procedures the number of zones is mandatory at start,
+     * so the estimated end time is known right away (doctor can still correct it at the end).
+     */
+    public Talon start(String talonId, int doctorId, Integer zones) {
 
         Talon talon = talonService.getTalon(talonId);
         if (talon == null || talon.getActivity().equals(Activity.ON_PROCEDURE)) return null;
         // ordering rules: this procedure has to wait for another one
         if (queueRulesService.isBlocked(talon)) return null;
+        Procedure current = procedureService.getProcedure(talon.getProcedure().getId());
+        boolean zoned = current != null && current.isZoned();
+        if (zoned && (zones == null || zones < 1)) {
+            throw new IllegalArgumentException("Вкажіть кількість ділянок перед початком процедури");
+        }
+        if (zoned && !queueRulesService.canHaveZones(talon, zones, talonService.getTalonsForToday())) {
+            throw new IllegalStateException("Немає вільного апарата для такої кількості зон");
+        }
 
         Patient patient = patientService.getPatientWithTalons(talon.getPatientId());
         if (! (patient.calcActivity().equals(Activity.ACTIVE)
@@ -75,7 +91,8 @@ public class WorkPlaceService {
         talon.setStart(LocalDateTime.now());
 
         talon.setDoctor(doctor);
-        talon.setZones(1);
+        talon.setZones(zoned ? zones : 1);
+        talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
 
         talon.setDesc(doctor.getFullName() + ", "
     		+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
@@ -240,11 +257,14 @@ public class WorkPlaceService {
     public TalonPatient getTalonPatient(String patientId, int procedureId) {
 
         Patient patient = patientService.getPatient(patientId);
-        List<Assignment> assignments = patient.getTherapy().getAssignments();
-        patient.getTherapy().setAssignments(null);
-        List<Assignment> ass = assignments.stream().filter(as -> 
-        	as.getProcedureId() == procedureId).collect(Collectors.toList());
-        if (ass.size() > 0) patient.getTherapy().setAssignments(ass);
+        // a patient may have no course yet (e.g. procedure assigned manually by reception)
+        if (patient.getTherapy() != null && patient.getTherapy().getAssignments() != null) {
+	        List<Assignment> assignments = patient.getTherapy().getAssignments();
+	        patient.getTherapy().setAssignments(null);
+	        List<Assignment> ass = assignments.stream().filter(as -> 
+	        	as.getProcedureId() == procedureId).collect(Collectors.toList());
+	        if (ass.size() > 0) patient.getTherapy().setAssignments(ass);
+        }
         	
         Talon talon = talonService.getTalonsForToday().stream()
 	        .filter(tl -> tl.getPatientId().equals(patientId))
@@ -272,6 +292,7 @@ public class WorkPlaceService {
         Talon talon = talonService.getTalon(talonId);
         if (talon.getZones() > 1) {
 	        talon.setZones(talon.getZones() - 1);
+	        talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
 	        talon.setDesc(talon.getDesc() + userService.getCurrentUserInfo().getFullName() + ", "
         		+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
         		+ " - скасовано зону.<br/><br/>");
@@ -286,6 +307,7 @@ public class WorkPlaceService {
     		throw new IllegalStateException("Немає вільного апарата для такої кількості зон");
     	}
     	talon.setZones(talon.getZones() + 1);
+    	talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
     	talon.setDesc(talon.getDesc() + userService.getCurrentUserInfo().getFullName() + ", " 
 			+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
 			+ " - додано зону.<br/><br/>");
