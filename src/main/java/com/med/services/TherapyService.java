@@ -49,6 +49,9 @@ public class TherapyService {
 	@Autowired
 	AccountingService accountingService;
 
+	@Autowired
+	QueueRulesService queueRulesService;
+
 	public Therapy saveTherapy(Therapy therapy) {
 		return repository.save(therapy);
 	}
@@ -224,6 +227,9 @@ public class TherapyService {
             .filter(talon -> talon.getDate().equals(LocalDate.now())).findFirst().orElse(null);
 		if (manualToday != null) talons.remove(manualToday);
 
+		// ordering rules: interval in days, not on the same day
+		talons = queueRulesService.applyGenerationRules(talons, therapy.getPatientId(), LocalDate.now());
+
  		talons.stream().forEach(talon -> {
  			if (talon.getProcedure().getCard().isAnytime()) talon.setActivity(Activity.ACTIVE);
 		});
@@ -249,7 +255,8 @@ public class TherapyService {
 			talons.add(talon);
 		});
 
-		return talons;
+		// ordering rules: interval in days, not on the same day
+		return queueRulesService.applyGenerationRules(talons, therapy.getPatientId(), date);
 	}
 
 	// TODO: Remove hardcoded value

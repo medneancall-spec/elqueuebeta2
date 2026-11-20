@@ -18,6 +18,7 @@ export class ProcedureFormComponent implements OnInit, OnDestroy {
     closeAfter: any[];
     activateAfter: any[];
     mustBeDoneBefore: any[];
+    notSameDay: any[];
     Status = Status;
     Statuses = Object.keys(Status);
     ProcedureType = ProcedureType;
@@ -47,6 +48,7 @@ export class ProcedureFormComponent implements OnInit, OnDestroy {
                 this.closeAfter         = data.map(x => ({ name: x.name, value: x.id + 'pc', checked: false }) );
                 this.activateAfter      = data.map(x => ({ name: x.name, value: x.id + 'pa', checked: false }) );
                 this.mustBeDoneBefore   = data.map(x => ({ name: x.name, value: x.id + 'pm', checked: false }) );
+                this.notSameDay         = data.map(x => ({ name: x.name, value: x.id + 'pn', checked: false }) );
                 const id = parseInt(this.route.snapshot.paramMap.get('id'));
                 if (id > 0) this.load(+id);
             },
@@ -67,6 +69,10 @@ export class ProcedureFormComponent implements OnInit, OnDestroy {
         });
         this.model.card.mustBeDoneBefore.forEach(id => {
             const p = this.mustBeDoneBefore.find(x => x.value === id + 'pm');
+            if (p) p.checked = true;
+        });
+        (this.model.card.notSameDay || []).forEach(id => {
+            const p = this.notSameDay.find(x => x.value === id + 'pn');
             if (p) p.checked = true;
         });
     }
@@ -91,6 +97,7 @@ export class ProcedureFormComponent implements OnInit, OnDestroy {
         this.model.card.closeAfter = this.closeAfter.filter(x => x.checked).map(x => parseInt(x.value));
         this.model.card.activateAfter = this.activateAfter.filter(x => x.checked).map(x => parseInt(x.value));
         this.model.card.mustBeDoneBefore = this.mustBeDoneBefore.filter(x => x.checked).map(x => parseInt(x.value));
+        this.model.card.notSameDay = this.notSameDay.filter(x => x.checked).map(x => parseInt(x.value));
         this.service.save(this.model).subscribe(
             () => {
                 this.alertService.success('Процедуру збережено.', true);

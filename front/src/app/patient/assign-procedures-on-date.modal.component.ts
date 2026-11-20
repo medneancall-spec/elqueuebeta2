@@ -1,7 +1,8 @@
 import { Component, ComponentRef, ViewChild } from '@angular/core';
 import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
 
-import { PatientService, AlertService } from '../_services/index';
+import { PatientService, AlertService, PatientsQueueService } from '../_services/index';
+import { APPOINTED_SLOTS, APPOINTED_SLOT_LIMIT, countBySlot, slotLabel } from '../_helpers/index';
 
 @Component({
     templateUrl: './assign-procedures-on-date.modal.component.html',
@@ -9,11 +10,16 @@ import { PatientService, AlertService } from '../_services/index';
 export class PatientAssignProceduresOnDateModalComponent implements IModalDialog {
 
     data: any;
+    appointedSlots = APPOINTED_SLOTS;
+    slotCounts: { [slot: number]: number } = {};
+    slotLimit = APPOINTED_SLOT_LIMIT;
+    slotLabel = slotLabel;
 
     @ViewChild('f') myForm;
     constructor(
         private alertService: AlertService,
-        private patientService: PatientService
+        private patientService: PatientService,
+        private queueService: PatientsQueueService
     ) { }
 
     dialogInit(_reference: ComponentRef<IModalDialog>, options: Partial<IModalDialogOptions<any>>) {
@@ -27,6 +33,15 @@ export class PatientAssignProceduresOnDateModalComponent implements IModalDialog
         this.data.date = (new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000 + 24 * 60 * 60 * 1000)
             ).toISOString().slice(0, -14);
         this.data.appointed = 800;
+        this.loadSlotCounts();
+    }
+
+    // how many patients are already booked per slot for the chosen date (non-blocking warning)
+    loadSlotCounts() {
+        if (!this.data || !this.data.date) { this.slotCounts = {}; return; }
+        this.queueService.getAll(this.data.date).subscribe(
+            list => { this.slotCounts = countBySlot(list); },
+            () => { this.slotCounts = {}; });
     }
 
     submit(f, options) {

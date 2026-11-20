@@ -160,6 +160,7 @@
                                         <span [ngClass]="{'fa fa-arrow-circle-up': talon.outOfTurn }"
                                             class="btn btn-{{Activity[talon.activity].cssClass}}">
                                             {{talon.procedure.name}} </span> <span>{{getTalonInfo(talon)}}</span>
+                                            <span *ngIf="talon.waitingFor" class="badge badge-warning ml-1">чекає: {{talon.waitingFor}}</span>
                                     </p>
                                 </div>
                                 <div class="col-auto" *ngIf="['EXECUTED', 'CANCELED'].indexOf(talon.activity) < 0

@@ -33,6 +33,9 @@ public class PatientService {
 	PatientRepository repository;
 
 	@Autowired
+	QueueRulesService queueRulesService;
+
+	@Autowired
 	TalonService talonService;
 
 	@Autowired
@@ -182,6 +185,9 @@ public class PatientService {
 			.forEach(entry -> {
 				Patient patient = this.getPatient(entry.getKey());
 				if (patient != null) {
+					entry.getValue().forEach(t -> t.setWaitingFor(
+						t.getActivity() == Activity.ACTIVE || t.getActivity() == Activity.NON_ACTIVE
+							? queueRulesService.getBlocker(t, entry.getValue()) : null));
 					patient.setTalons(entry.getValue());
 					patient.setActivity(patient.calcActivity());
 					if (patient.getDelta() != null && patient.getDelta() > 300) {

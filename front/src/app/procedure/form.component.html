@@ -66,6 +66,37 @@
                         [(ngModel)]="model.prepTime" #prepTime="ngModel" />
                 </div>
             </div>
+            <label>Обладнання (для розрахунку черги):</label>
+            <div class="row form-group">
+                <div class="col-md-6">
+                    <label for="equipmentGroup">Спільне обладнання (однакова назва групи = спільні апарати)</label>
+                    <input type="text" class="form-control" name="equipmentGroup" [(ngModel)]="model.equipmentGroup"
+                        placeholder="напр. механотерапія-кульш-колін" />
+                </div>
+            </div>
+            <div class="row form-group">
+                <div class="col-md-6">
+                    <label for="capacityLinkProcedureId">Мінус 1 місце, коли на процедурі…</label>
+                    <select class="form-control" name="capacityLinkProcedureId" [(ngModel)]="model.capacityLinkProcedureId">
+                        <option [ngValue]="0">— ні —</option>
+                        <option *ngFor="let p of mustBeDoneBefore" [ngValue]="+p.value.replace('pm', '')">{{p.name}}</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label for="capacityLinkThreshold">…зайнято щонайменше (пацієнтів)</label>
+                    <input type="number" min="0" class="form-control" name="capacityLinkThreshold" [(ngModel)]="model.capacityLinkThreshold" />
+                </div>
+            </div>
+            <div class="row form-group">
+                <div class="col-md-6">
+                    <label for="smallUnits">З них апаратів з обмеженням зон</label>
+                    <input type="number" min="0" class="form-control" name="smallUnits" [(ngModel)]="model.smallUnits" />
+                </div>
+                <div class="col-md-6">
+                    <label for="smallUnitMaxZones">Максимум зон на такому апараті</label>
+                    <input type="number" min="0" class="form-control" name="smallUnitMaxZones" [(ngModel)]="model.smallUnitMaxZones" />
+                </div>
+            </div>
             <label>Ціни для статуса:</label>
             <div class="row form-group" *ngFor="let status of Statuses">
                 <div class="col-md-3">
@@ -82,7 +113,7 @@
                 </div>
                 <div class="card-body">
                     <div class="form-group">
-                        <label for="number">Інтервал виконання процедури (днів)</label>
+                        <label for="number">Інтервал виконання процедури (днів): не частіше ніж раз на N днів</label>
                         <input type="number" class="form-control" name="days"
                             [(ngModel)]="model.card.days" #days="ngModel" />
                     </div>
@@ -123,6 +154,7 @@
                     <div class="card mb-2">
                         <div class="card-header">
                             <h4>Процедури, що мають проводитися до цієї процедури</h4>
+                            <small class="text-muted">Якщо пацієнт має сьогодні одну з цих процедур, ця процедура чекає, доки та не буде завершена</small>
                         </div>
                         <div class="card-body">
                             <div class="form-group">
@@ -130,6 +162,20 @@
                                     <input type="checkbox" class="form-check-input"
                                         [name]="pm.value" [(ngModel)]="pm.checked" />
                                     <label class="form-check-label">{{pm.name}}</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card mb-2">
+                        <div class="card-header">
+                            <h4>Процедури, які не можна проводити в один день з цією</h4>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-group">
+                                <div class="form-check" *ngFor="let pn of notSameDay">
+                                    <input type="checkbox" class="form-check-input"
+                                        [name]="pn.value" [(ngModel)]="pn.checked" />
+                                    <label class="form-check-label">{{pn.name}}</label>
                                 </div>
                             </div>
                         </div>
