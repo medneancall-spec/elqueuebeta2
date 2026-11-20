@@ -40,7 +40,8 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
     patientId: string;
     procedureId: number;
     procedureStarted = false;
-    startZones: number = null;   // mandatory for zoned procedures before start
+    startZones: number = null;
+    nextForPatient: any = null;   // dispatcher: where the patient goes after this procedure   // mandatory for zoned procedures before start
     isUSI = false;
     model: any = { comment: '' };
 
@@ -80,6 +81,10 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
             this.item = data;
             this.loading = false;
             this.procedureStarted = ('ON_PROCEDURE' === this.item.talon.activity);
+            this.service.getDispatch().subscribe(plan => {
+                const p = (plan.patients || []).find(x => x.patientId === this.patientId);
+                this.nextForPatient = p ? (p.plan || []).find(s => s.procedureId !== this.procedureId) : null;
+            }, () => { this.nextForPatient = null; });
             this.isUSI = ('USI' === this.item.talon.procedure.procedureType);
 
             setTimeout(() => {

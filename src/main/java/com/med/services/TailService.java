@@ -36,6 +36,12 @@ public class TailService {
     @Autowired
     QueueRulesService queueRulesService;
 
+    @Autowired
+    DispatcherService dispatcherService;
+
+    @Autowired
+    SettingsService settingsService;
+
     @PostConstruct
     void init() {
         procedureService.getAll().stream().forEach(pr -> semafor.put(pr.getId(), false));
@@ -115,6 +121,29 @@ public class TailService {
             ) ).collect(Collectors.toList());
 
         this.setAllSemafors(talonsForToday);
+
+        // automatic dispatcher: patients for whom this procedure is the recommended next one go first
+        // (in planned order); on procedure and manually invited (blue arrow) patients always stay on top
+        if (settingsService.get().isAutoDispatchOn()) {
+            DispatcherService.DayPlan plan = dispatcherService.planTodayCached();
+            java.util.Map<String, DispatcherService.Step> next = new java.util.HashMap<>();
+            plan.patients.forEach(p -> { if (p.next != null) next.put(p.patientId, p.next); });
+            tails.forEach(tail -> {
+                List<Patient> sorted = new java.util.ArrayList<>(tail.getPatients());
+                sorted.sort(Comparator
+                    .comparing((Patient p) -> -p.getActivityLevel())   // ON_PROCEDURE, INVITED, ACTIVE
+                    .thenComparing(p -> {
+                        DispatcherService.Step s = next.get(p.getId());
+                        return (s != null && s.procedureId == tail.getProcedureId()) ? 0 : 1;
+                    })
+                    .thenComparing(p -> {
+                        DispatcherService.Step s = next.get(p.getId());
+                        return (s != null && s.procedureId == tail.getProcedureId())
+                            ? s.start : java.time.LocalDateTime.MAX;
+                    }));
+                tail.setPatients(sorted);
+            });
+        }
         
         ///////////////////// extract ON_PROCEDURE patients from another tails
         List<Talon> talonsOnProcedure = talonsForToday.stream()

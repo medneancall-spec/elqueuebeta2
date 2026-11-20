@@ -39,6 +39,10 @@
             <div class="alert alert-info mb-2" *ngIf="procedureStarted && item.talon.plannedEnd">
                 Орієнтовне завершення: <strong>{{item.talon.plannedEnd | date: 'HH:mm'}}</strong>
             </div>
+            <div class="mb-2 text-info" *ngIf="nextForPatient">
+                Після цієї процедури пацієнт піде на: <strong>{{nextForPatient.procedureName}}</strong>
+                ({{nextForPatient.cabinet ? 'каб. ' + nextForPatient.cabinet : 'зал'}}, ~{{nextForPatient.start | date: 'HH:mm'}})
+            </div>
             <button class="btn btn-primary btn-lg btn-block" [style.min-height.px]="100"
                 (click)="startProcedure()" [hidden]="procedureStarted" [disabled]="loading || !canStart()">
                 <h3 class="font-weight-bold">

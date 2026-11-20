@@ -13,7 +13,22 @@ public class Settings {
     private String extractionItemId;
     private String salaryItemId;
 
+    // automatic dispatcher: orders doctors' queues by the day plan (false = hints only)
+    private Boolean autoDispatch;
+
     public Settings() {}
+
+    public Boolean getAutoDispatch() {
+        return autoDispatch;
+    }
+
+    public void setAutoDispatch(Boolean autoDispatch) {
+        this.autoDispatch = autoDispatch;
+    }
+
+    public boolean isAutoDispatchOn() {
+        return Boolean.TRUE.equals(autoDispatch);
+    }
 
 	public Settings(int tax, int canteen, String extractionItemId, String salaryItemId) {
 		this.tax = tax;
