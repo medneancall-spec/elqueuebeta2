@@ -9,8 +9,14 @@ import { config } from '../../../config';
 export class WorkplaceMainService {
     // Define the routes we are going to interact with
     private getTailsUrl = config.api_path + '/workplace/tails/';
+    private dispatchUrl = config.api_path + '/dispatcher/today';
 
     constructor(private http: HttpClient) { }
+
+    // advisory day plan: recommended next procedure for every patient
+    getDispatch() {
+        return this.http.get<any>(this.dispatchUrl).pipe(catchError(this.handleError));
+    }
 
     getTails() {
         return this.http.get(this.getTailsUrl).pipe(catchError(this.handleError));

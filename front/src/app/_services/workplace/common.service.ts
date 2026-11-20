@@ -11,12 +11,18 @@ export class WorkplaceCommonService {
     private getPatientUrl = config.api_path + '/workplace/patient/';
     private commentProcedureUrl = config.api_path + '/workplace/comment/';
     private startProcedureUrl = config.api_path + '/workplace/start/';
+    private dispatchUrl = config.api_path + '/dispatcher/today';
     private cancelProcedureUrl = config.api_path + '/workplace/cancel/';
     private executeProcedureUrl = config.api_path + '/workplace/execute/';
     private zoneSubUrl = config.api_path + '/workplace/subzone/';
     private zoneAddUrl = config.api_path + '/workplace/addzone/';
 
     constructor(private http: HttpClient) { }
+
+    // advisory day plan: recommended next procedure for every patient
+    getDispatch() {
+        return this.http.get<any>(this.dispatchUrl).pipe(catchError(this.handleError));
+    }
 
     getPatient(patientId: string, procedureId: number) {
         return this.http.get(this.getPatientUrl + patientId + '/' + procedureId)

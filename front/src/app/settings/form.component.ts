@@ -15,7 +15,8 @@ export class SettingsFormComponent implements OnInit, OnDestroy {
         tax: 0,
         canteen: 0,
         extractionItemId: 'other',
-        salaryItemId: 'other'
+        salaryItemId: 'other',
+        autoDispatch: false
     };
     outcomeItems: any;
     sub: Subscription;

@@ -83,7 +83,16 @@
             <tr (click)="item.expanded=!item.expanded" id="row-{{item.id}}" [ngStyle]="{'cursor': 'pointer'}"
                 [ngClass]="{'table-secondary': item.appointed % 2 != 0}">
                 <td><i [ngClass]="{'fa': true, 'fa-caret-right': !item.expanded, 'fa-caret-down': item.expanded }"></i></td>
-                <td>{{item.person.fullName}}</td>
+                <td>{{item.person.fullName}}
+                    <div class="small" *ngIf="plans[item.id] as plan">
+                        <span *ngIf="plan.current" class="text-muted">зараз: {{plan.current.procedureName}} до ~{{hhmm(plan.current.end)}}</span>
+                        <span *ngIf="plan.next" class="text-info">
+                            <span *ngIf="plan.current"> → </span>далі: <strong>{{plan.next.procedureName}}</strong>
+                            · {{plan.next.cabinet ? 'каб. ' + plan.next.cabinet : 'зал'}} · ~{{hhmm(plan.next.start)}}<span *ngIf="plan.next.ahead > 0"> · перед ним {{plan.next.ahead}}</span>
+                        </span>
+                        <span *ngIf="plan.finish" class="text-muted"> · завершить ~{{hhmm(plan.finish)}}</span>
+                    </div>
+                </td>
                 <td>
                   <i [ngClass]="{'text-success': item.person.informated === 'TRUE', 'text-danger': item.person.informated === 'FALSE'}"
                      class="fa fa-info-circle" aria-hidden="true"
@@ -161,6 +170,7 @@
                                             class="btn btn-{{Activity[talon.activity].cssClass}}">
                                             {{talon.procedure.name}} </span> <span>{{getTalonInfo(talon)}}</span>
                                             <span *ngIf="talon.waitingFor" class="badge badge-warning ml-1">чекає: {{talon.waitingFor}}</span>
+                                            <span *ngIf="isRecommended(item, talon)" class="badge badge-info ml-1">рекомендовано далі</span>
                                     </p>
                                 </div>
                                 <div class="col-auto" *ngIf="['EXECUTED', 'CANCELED'].indexOf(talon.activity) < 0

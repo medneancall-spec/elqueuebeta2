@@ -31,6 +31,13 @@ public class TalonService {
     @Autowired
     TalonRepository repository;
 
+
+    @Autowired
+    QueueRulesService queueRulesService;
+
+    @Autowired
+    DispatcherService dispatcherService;
+
     @Autowired
     PatientService patientService;
 
@@ -163,6 +170,7 @@ public class TalonService {
     }
 
     public Talon setActivity(String talonId, Activity activity) {
+        dispatcherService.invalidate();
         List<Activity> activities = new ArrayList<>(
             Arrays.asList(
                 Activity.EXECUTED,
@@ -204,6 +212,7 @@ public class TalonService {
     }
 
     public void setAllActivity(String patientId, Activity activity) {
+        dispatcherService.invalidate();
 
     	List<Talon> talons = repository.findByDateAndPatientId(LocalDate.now(), patientId);
     	Patient patient = patientService.getPatient(patientId);
@@ -279,8 +288,15 @@ public class TalonService {
     }
 
     public Talon setOutOfTurn(String talonId, boolean out) {
+        dispatcherService.invalidate();
         Talon talon = this.getTalon(talonId);
         if (talon.getActivity().equals(Activity.ON_PROCEDURE)) return null;
+        // ordering rules: do not push a patient to a procedure he is not allowed to start yet
+        if (out) {
+            String blocker = queueRulesService.getBlocker(talon,
+                repository.findByDateAndPatientId(talon.getDate(), talon.getPatientId()));
+            if (blocker != null) throw new IllegalStateException("Процедура чекає: " + blocker);
+        }
         talon.setActivity(out ? Activity.INVITED : Activity.ACTIVE);
         return repository.save(talon);
     }
