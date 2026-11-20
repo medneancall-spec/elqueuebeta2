@@ -37,7 +37,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 0
+  "price": 0,
+  "oneOfGroup": null
  },
  {
   "id": 3,
@@ -57,7 +58,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": true,
-  "price": 1000
+  "price": 1000,
+  "oneOfGroup": null
  },
  {
   "id": 4,
@@ -77,7 +79,8 @@ var DATA = [
   "notSameDay": [],
   "days": 3,
   "alwaysLast": false,
-  "price": 200
+  "price": 200,
+  "oneOfGroup": null
  },
  {
   "id": 6,
@@ -99,7 +102,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 500
+  "price": 500,
+  "oneOfGroup": null
  },
  {
   "id": 7,
@@ -119,7 +123,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 200
+  "price": 200,
+  "oneOfGroup": "hilt-млс-узт"
  },
  {
   "id": 9,
@@ -141,7 +146,8 @@ var DATA = [
   "notSameDay": [],
   "days": 3,
   "alwaysLast": false,
-  "price": 400
+  "price": 400,
+  "oneOfGroup": null
  },
  {
   "id": 19,
@@ -163,7 +169,8 @@ var DATA = [
   ],
   "days": 0,
   "alwaysLast": false,
-  "price": 200
+  "price": 200,
+  "oneOfGroup": null
  },
  {
   "id": 26,
@@ -185,7 +192,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 250
+  "price": 250,
+  "oneOfGroup": null
  },
  {
   "id": 31,
@@ -205,7 +213,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300
+  "price": 300,
+  "oneOfGroup": null
  },
  {
   "id": 32,
@@ -225,7 +234,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300
+  "price": 300,
+  "oneOfGroup": null
  },
  {
   "id": 48,
@@ -245,7 +255,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 350
+  "price": 350,
+  "oneOfGroup": null
  },
  {
   "id": 49,
@@ -265,7 +276,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 250
+  "price": 250,
+  "oneOfGroup": "hilt-млс-узт"
  },
  {
   "id": 53,
@@ -287,7 +299,8 @@ var DATA = [
   ],
   "days": 0,
   "alwaysLast": false,
-  "price": 350
+  "price": 350,
+  "oneOfGroup": null
  },
  {
   "id": 55,
@@ -310,7 +323,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 400
+  "price": 400,
+  "oneOfGroup": null
  },
  {
   "id": 58,
@@ -332,7 +346,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 450
+  "price": 450,
+  "oneOfGroup": null
  },
  {
   "id": 59,
@@ -354,7 +369,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 150
+  "price": 150,
+  "oneOfGroup": null
  },
  {
   "id": 60,
@@ -374,7 +390,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300
+  "price": 300,
+  "oneOfGroup": null
  },
  {
   "id": 61,
@@ -394,7 +411,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 500
+  "price": 500,
+  "oneOfGroup": null
  },
  {
   "id": 62,
@@ -414,7 +432,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 200
+  "price": 200,
+  "oneOfGroup": "hilt-млс-узт"
  },
  {
   "id": 63,
@@ -434,7 +453,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300
+  "price": 300,
+  "oneOfGroup": null
  },
  {
   "id": 64,
@@ -454,7 +474,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 350
+  "price": 350,
+  "oneOfGroup": null
  },
  {
   "id": 66,
@@ -474,7 +495,8 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300
+  "price": 300,
+  "oneOfGroup": null
  }
 ];
 
@@ -490,7 +512,7 @@ DATA.forEach(function (d) {
   function want(field, value) { var cur = field.split('.').reduce(function (o, k) { return o == null ? undefined : o[k]; }, p);
     if (!same(cur === undefined ? null : cur, value === undefined ? null : value)) { set[field] = value; diffs.push('  №' + d.id + ' ' + d.name + ': ' + field + ' ' + JSON.stringify(cur) + ' → ' + JSON.stringify(value)); } }
   if (CFG.TIMING) { want('minutesPerZone', d.minutesPerZone); want('duration', d.duration); want('prepTime', d.prepTime); }
-  if (CFG.RULES) { want('card.mustBeDoneBefore', d.mustBeDoneBefore); want('card.notSameDay', d.notSameDay); want('card.alwaysLast', d.alwaysLast); if (d.days > 1) want('card.days', d.days); }
+  if (CFG.RULES) { want('card.mustBeDoneBefore', d.mustBeDoneBefore); want('card.notSameDay', d.notSameDay); want('card.alwaysLast', d.alwaysLast); want('card.oneOfGroup', d.oneOfGroup); if (d.days > 1) want('card.days', d.days); }
   if (CFG.EQUIPMENT) { want('equipmentGroup', d.equipmentGroup); want('capacityLinkProcedureId', d.capacityLinkProcedureId); want('capacityLinkThreshold', d.capacityLinkThreshold); want('smallUnits', d.smallUnits); want('smallUnitMaxZones', d.smallUnitMaxZones); }
   if (CFG.PLACES) want('number', d.number);
   if (CFG.ZONED) want('zoned', d.zoned);

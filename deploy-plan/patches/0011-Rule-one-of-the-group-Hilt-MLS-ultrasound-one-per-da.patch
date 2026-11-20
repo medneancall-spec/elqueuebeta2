@@ -1,0 +1,199 @@
+From 24604e34869d57645798d87a33d6b1e8a4bf003d Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=D0=9C=D0=B5=D0=B4=D0=BD=D0=B5=D0=B0=D0=BD?=
+ <callcenter-mednean@users.noreply.github.com>
+Date: Fri, 20 Nov 2026 15:31:55 +0200
+Subject: [PATCH 11/11] Rule "one of the group": Hilt / MLS / ultrasound - one
+ per day
+
+New card field oneOfGroup. When a doctor starts one procedure of the
+group, the patient's other procedures of the group become NON_ACTIVE for
+the day (with a note). "Activate all" does not switch them back; an
+administrator can re-activate one explicitly. Switched-off siblings do
+not block other rules ("always last", "must be done before"). The
+dispatcher plans only one procedure of the group per patient.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ front/src/app/_models/procedure.ts            |  1 +
+ front/src/app/procedure/form.component.html   |  5 +++
+ src/main/java/com/med/model/Card.java         | 16 +++++++++
+ .../com/med/services/DispatcherService.java   |  7 +++-
+ .../com/med/services/QueueRulesService.java   | 34 +++++++++++++++++--
+ .../java/com/med/services/TalonService.java   |  2 ++
+ .../com/med/services/WorkPlaceService.java    | 10 ++++++
+ 7 files changed, 72 insertions(+), 3 deletions(-)
+
+diff --git a/front/src/app/_models/procedure.ts b/front/src/app/_models/procedure.ts
+index ae7c7406..e52fdefe 100755
+--- a/front/src/app/_models/procedure.ts
++++ b/front/src/app/_models/procedure.ts
+@@ -36,4 +36,5 @@ export class Card {
+     mustBeDoneBefore: number[]  = new Array();
+     notSameDay: number[]  = new Array();
+     alwaysLast = false;
++    oneOfGroup = '';
+ }
+diff --git a/front/src/app/procedure/form.component.html b/front/src/app/procedure/form.component.html
+index 60071cbe..ebbf8f73 100755
+--- a/front/src/app/procedure/form.component.html
++++ b/front/src/app/procedure/form.component.html
+@@ -128,6 +128,11 @@
+                             [(ngModel)]="model.card.alwaysLast" />
+                         <label class="form-check-label">Завжди остання (після всіх інших процедур дня)</label>
+                     </div>
++                    <div class="form-group">
++                        <label for="oneOfGroup">Група «одна з» (однакова назва = за день робиться лише одна з процедур групи; решта стають не активні)</label>
++                        <input type="text" class="form-control" name="oneOfGroup" [(ngModel)]="model.card.oneOfGroup"
++                            placeholder="напр. hilt-млс-узт" />
++                    </div>
+                     <div class="card mb-2">
+                         <div class="card-header">
+                             <h4>Процедури, що підлягають скасуванню після цієї процедури</h4>
+diff --git a/src/main/java/com/med/model/Card.java b/src/main/java/com/med/model/Card.java
+index b3e8858f..9aa060de 100755
+--- a/src/main/java/com/med/model/Card.java
++++ b/src/main/java/com/med/model/Card.java
+@@ -26,8 +26,24 @@ public class Card {
+     private Boolean alwaysLast;             // done after all other procedures of the day
+                                             // i.e. manual therapy at the end of each treatment day
+ 
++    private String oneOfGroup;              // only one procedure of the group per day: when the doctor
++                                            // starts one, the others become NON_ACTIVE (i.e. Hilt / MLS / ultrasound)
++
+     public Card() {}
+ 
++    public String getOneOfGroup() {
++        return oneOfGroup;
++    }
++
++    public void setOneOfGroup(String oneOfGroup) {
++        this.oneOfGroup = oneOfGroup;
++    }
++
++    /** Normalized group name or null. */
++    public String group() {
++        return (oneOfGroup == null || oneOfGroup.trim().isEmpty()) ? null : oneOfGroup.trim().toLowerCase();
++    }
++
+     public Boolean getAlwaysLast() {
+         return alwaysLast;
+     }
+diff --git a/src/main/java/com/med/services/DispatcherService.java b/src/main/java/com/med/services/DispatcherService.java
+index 0663c1ac..deebd6f9 100644
+--- a/src/main/java/com/med/services/DispatcherService.java
++++ b/src/main/java/com/med/services/DispatcherService.java
+@@ -211,7 +211,8 @@ public class DispatcherService {
+                     if (t.getActivity() == Activity.INVITED) s.invitedProcedure = p.getId();
+                 } else if (t.getActivity() == Activity.NON_ACTIVE || t.getActivity() == Activity.TEMPORARY_NA) {
+                     // not active yet, but still blocks procedures that must wait for it
+-                    s.pendingIds.add(p.getId());
++                    // (except switched-off siblings of a chosen "one of" group)
++                    if (!queueRulesService.groupAlreadyChosen(t, talons)) s.pendingIds.add(p.getId());
+                 }
+             }
+             sims.add(s);
+@@ -284,6 +285,10 @@ public class DispatcherService {
+             s.freeAt = end;
+             s.remaining.remove(best);
+             s.pendingIds.remove(p.getId());
++            // "one of the group": the other procedures of the group are not needed today
++            final int chosen = p.getId();
++            s.remaining.removeIf(o -> queueRulesService.sameOneOfGroup(chosen, procId(o)));
++            s.pendingIds.removeIf(id -> queueRulesService.sameOneOfGroup(chosen, id));
+             s.doneIds.add(p.getId());
+             s.invitedProcedure = null;
+             if (s.remaining.isEmpty()) active.remove(s);
+diff --git a/src/main/java/com/med/services/QueueRulesService.java b/src/main/java/com/med/services/QueueRulesService.java
+index e8cdc1e5..a932dc22 100644
+--- a/src/main/java/com/med/services/QueueRulesService.java
++++ b/src/main/java/com/med/services/QueueRulesService.java
+@@ -61,6 +61,36 @@ public class QueueRulesService {
+         return talon.getActivity() == Activity.EXECUTED || talon.getActivity() == Activity.ON_PROCEDURE;
+     }
+ 
++    // ------------------------------------------------------------------ "one of the group"
++
++    /** True if both procedures are in the same "one of" group (and are different procedures). */
++    public boolean sameOneOfGroup(int a, int b) {
++        if (a == b) return false;
++        Card ca = card(a), cb = card(b);
++        return ca != null && cb != null && ca.group() != null && ca.group().equals(cb.group());
++    }
++
++    /** Another procedure of the talon's group is already running or done today. */
++    public boolean groupAlreadyChosen(Talon talon, List<Talon> dayTalons) {
++        return dayTalons.stream().anyMatch(o -> o != talon && (o.getId() == null || !o.getId().equals(talon.getId()))
++            && sameOneOfGroup(procId(talon), procId(o)) && doneOrRunning(o));
++    }
++
++    /** Talons of the same group to switch off when "started" begins. */
++    public List<Talon> siblingsToDeactivate(Talon started, List<Talon> dayTalons) {
++        return dayTalons.stream()
++            .filter(o -> o.getId() != null && !o.getId().equals(started.getId()))
++            .filter(o -> sameOneOfGroup(procId(started), procId(o)))
++            .filter(o -> o.getActivity() == Activity.ACTIVE || o.getActivity() == Activity.INVITED
++                || o.getActivity() == Activity.TEMPORARY_NA)
++            .collect(Collectors.toList());
++    }
++
++    /** A switched-off sibling of a chosen group is not "pending" for the other rules. */
++    private boolean skippedSibling(Talon other, List<Talon> dayTalons) {
++        return other.getActivity() == Activity.NON_ACTIVE && groupAlreadyChosen(other, dayTalons);
++    }
++
+     /**
+      * Returns the name of the procedure that blocks this talon right now, or null if it is allowed.
+      * dayTalons - all talons of the same patient for the same day.
+@@ -73,13 +103,13 @@ public class QueueRulesService {
+             for (Talon other : dayTalons) {
+                 if (other.getId() != null && other.getId().equals(talon.getId())) continue;
+                 Card oc = card(procId(other));
+-                if (pending(other) && (oc == null || !oc.isLast())) return "усі інші процедури";
++                if (pending(other) && !skippedSibling(other, dayTalons) && (oc == null || !oc.isLast())) return "усі інші процедури";
+             }
+         }
+         for (Talon other : dayTalons) {
+             if (other.getId() != null && other.getId().equals(talon.getId())) continue;
+             int otherId = procId(other);
+-            if (list(card.getMustBeDoneBefore()).contains(otherId) && pending(other)) {
++            if (list(card.getMustBeDoneBefore()).contains(otherId) && pending(other) && !skippedSibling(other, dayTalons)) {
+                 return other.getProcedure().getName();
+             }
+             if (list(card.getNotSameDay()).contains(otherId) && doneOrRunning(other)) {
+diff --git a/src/main/java/com/med/services/TalonService.java b/src/main/java/com/med/services/TalonService.java
+index 164bad70..6f257737 100755
+--- a/src/main/java/com/med/services/TalonService.java
++++ b/src/main/java/com/med/services/TalonService.java
+@@ -208,6 +208,8 @@ public class TalonService {
+     		patientService.savePatient(patient);
+     		List<Integer> free = procedureService.getFreeProcedures();
+     		talons.stream().forEach(talon -> {
++				// "one of the group": do not switch back the siblings of an already chosen procedure
++				if (queueRulesService.groupAlreadyChosen(talon, talons)) return;
+ 				if (free.contains(Integer.valueOf(talon.getProcedureId()))) {
+ 					this.setActivity(talon.getId(), Activity.ACTIVE);
+ 				}
+diff --git a/src/main/java/com/med/services/WorkPlaceService.java b/src/main/java/com/med/services/WorkPlaceService.java
+index cf81465d..d5a2005e 100755
+--- a/src/main/java/com/med/services/WorkPlaceService.java
++++ b/src/main/java/com/med/services/WorkPlaceService.java
+@@ -98,6 +98,16 @@ public class WorkPlaceService {
+         talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
+         dispatcherService.invalidate();
+ 
++        // "one of the group" (i.e. Hilt / MLS / ultrasound): the other procedures of the group are off for today
++        for (Talon sibling : queueRulesService.siblingsToDeactivate(talon, talonService.getTalonsForToday().stream()
++                .filter(t -> t.getPatientId().equals(talon.getPatientId())).collect(Collectors.toList()))) {
++            sibling.setActivity(Activity.NON_ACTIVE);
++            sibling.setDesc((sibling.getDesc() == null ? "" : sibling.getDesc()) + doctor.getFullName() + ", "
++                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
++                + " - не активна: обрано «" + talon.getProcedure().getName() + "».<br/><br/>");
++            talonService.saveTalon(sibling);
++        }
++
+         talon.setDesc(doctor.getFullName() + ", "
+     		+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
+             + " - процедуру розпочато.<br/><br/>");
+-- 
+2.56.0.windows.4
+
