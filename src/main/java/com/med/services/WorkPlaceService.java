@@ -95,6 +95,7 @@ public class WorkPlaceService {
 
         talon.setDoctor(doctor);
         talon.setZones(zoned ? zones : 1);
+        talon.setPlannedZones(zoned ? zones : 0);
         talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
         dispatcherService.invalidate();
 
