@@ -48,6 +48,24 @@
                     <label class="form-check-label">Відображати повну чергу</label>
                 </div>
             </div>
+            <label>Час (для розрахунку черги), хв:</label>
+            <div class="row form-group">
+                <div class="col-md-4" [hidden]="!model.zoned">
+                    <label for="minutesPerZone">На 1 ділянку</label>
+                    <input type="number" min="0" class="form-control" name="minutesPerZone"
+                        [(ngModel)]="model.minutesPerZone" #minutesPerZone="ngModel" />
+                </div>
+                <div class="col-md-4" [hidden]="model.zoned">
+                    <label for="duration">Тривалість процедури</label>
+                    <input type="number" min="0" class="form-control" name="duration"
+                        [(ngModel)]="model.duration" #duration="ngModel" />
+                </div>
+                <div class="col-md-4">
+                    <label for="prepTime">Підготовка між пацієнтами</label>
+                    <input type="number" min="0" class="form-control" name="prepTime"
+                        [(ngModel)]="model.prepTime" #prepTime="ngModel" />
+                </div>
+            </div>
             <label>Ціни для статуса:</label>
             <div class="row form-group" *ngFor="let status of Statuses">
                 <div class="col-md-3">

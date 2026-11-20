@@ -7,6 +7,9 @@ export class Procedure {
     percent: number;
     zoned: boolean;
     freeChoice: boolean;
+    minutesPerZone = 0;
+    duration = 0;
+    prepTime = 0;
     FOREIGN: number;
     VIP: number;
     BUSINESS: number;
