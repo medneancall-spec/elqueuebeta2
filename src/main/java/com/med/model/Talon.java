@@ -20,8 +20,18 @@ public class Talon {
     private String desc;
     private int appointed = 9;
     private double appointedFloat = 8.30;
+    private LocalDateTime plannedEnd;   // estimated end: start + zones x minutes per zone (+ preparation)
     @Transient
-    private String waitingFor;   // name of the procedure this talon has to wait for (ordering rules)
+    private String waitingFor;
+
+    public LocalDateTime getPlannedEnd() {
+        return plannedEnd;
+    }
+
+    public void setPlannedEnd(LocalDateTime plannedEnd) {
+        this.plannedEnd = plannedEnd;
+    }
+   // name of the procedure this talon has to wait for (ordering rules)
 
     public String getWaitingFor() {
         return waitingFor;

@@ -17,8 +17,30 @@
     </h4>
     <div class="row mb-2">
         <div class="col">
+            <div class="card mb-2 border-primary" *ngIf="!procedureStarted && isZoned()">
+                <div class="card-body">
+                    <h5>Кількість ділянок <span class="text-danger">(обов'язково перед початком)</span></h5>
+                    <div class="btn-group w-100" role="group">
+                        <button type="button" class="btn btn-info btn-lg" (click)="changeStartZones(-1)" [disabled]="loading">
+                            <i class="fa fa-minus fa-2x"></i></button>
+                        <input type="number" min="1" class="form-control form-control-lg text-center" [style.font-size.rem]="2"
+                            name="startZones" [(ngModel)]="startZones" placeholder="?" />
+                        <button type="button" class="btn btn-info btn-lg" (click)="changeStartZones(1)" [disabled]="loading">
+                            <i class="fa fa-plus fa-2x"></i></button>
+                    </div>
+                    <div class="mt-2 text-muted" *ngIf="canStart() && estimateMinutes(startZones)">
+                        Орієнтовно {{estimateMinutes(startZones)}} хв, завершення ~{{estimateEnd(startZones)}}
+                    </div>
+                </div>
+            </div>
+            <div class="mb-2 text-muted" *ngIf="!procedureStarted && !isZoned() && estimateMinutes(1)">
+                Орієнтовна тривалість {{estimateMinutes(1)}} хв
+            </div>
+            <div class="alert alert-info mb-2" *ngIf="procedureStarted && item.talon.plannedEnd">
+                Орієнтовне завершення: <strong>{{item.talon.plannedEnd | date: 'HH:mm'}}</strong>
+            </div>
             <button class="btn btn-primary btn-lg btn-block" [style.min-height.px]="100"
-                (click)="startProcedure()" [hidden]="procedureStarted" [disabled]="loading">
+                (click)="startProcedure()" [hidden]="procedureStarted" [disabled]="loading || !canStart()">
                 <h3 class="font-weight-bold">
                     РОЗПОЧАТИ<br />ПРОЦЕДУРУ
                 </h3>

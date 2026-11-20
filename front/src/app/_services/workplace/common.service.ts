@@ -36,8 +36,9 @@ export class WorkplaceCommonService {
         return this.http.get(this.zoneAddUrl + talonId).pipe(catchError(this.handleError));
     }
 
-    startProcedure(talonId: string) {
-        return this.http.get(this.startProcedureUrl + talonId).pipe(catchError(this.handleError));
+    startProcedure(talonId: string, zones?: number) {
+        const url = this.startProcedureUrl + talonId + (zones ? '/' + zones : '');
+        return this.http.get(url).pipe(catchError(this.handleError));
     }
 
     cancelProcedure(talonId: string) {
