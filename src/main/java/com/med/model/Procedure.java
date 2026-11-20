@@ -28,8 +28,42 @@ public class Procedure {
     private int number;
     private Card card;
     private ProcedureType procedureType;
+    // Timing data for queue planning (minutes)
+    private int minutesPerZone;  // for zoned procedures: time of one zone
+    private int duration;        // for non-zoned procedures: whole procedure time
+    private int prepTime;        // preparation / cleaning between patients
     @Transient
     private int today;
+
+    public int getMinutesPerZone() {
+        return minutesPerZone;
+    }
+
+    public void setMinutesPerZone(int minutesPerZone) {
+        this.minutesPerZone = minutesPerZone;
+    }
+
+    public int getDuration() {
+        return duration;
+    }
+
+    public void setDuration(int duration) {
+        this.duration = duration;
+    }
+
+    public int getPrepTime() {
+        return prepTime;
+    }
+
+    public void setPrepTime(int prepTime) {
+        this.prepTime = prepTime;
+    }
+
+    /** Estimated busy time of the cabinet for one patient, minutes. */
+    public int estimateMinutes(int zones) {
+        int work = zoned ? minutesPerZone * Math.max(zones, 1) : duration;
+        return work + prepTime;
+    }
 
     public Procedure() {}
 
