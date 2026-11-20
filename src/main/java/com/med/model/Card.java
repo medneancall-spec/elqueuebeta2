@@ -23,7 +23,22 @@ public class Card {
     private List<Integer> notSameDay;       // these procedures can not be done on the same day
                                             // i.e. electrotherapy and high-induction magnet
 
+    private Boolean alwaysLast;             // done after all other procedures of the day
+                                            // i.e. manual therapy at the end of each treatment day
+
     public Card() {}
+
+    public Boolean getAlwaysLast() {
+        return alwaysLast;
+    }
+
+    public void setAlwaysLast(Boolean alwaysLast) {
+        this.alwaysLast = alwaysLast;
+    }
+
+    public boolean isLast() {
+        return Boolean.TRUE.equals(alwaysLast);
+    }
 
     public List<Integer> getNotSameDay() {
         return notSameDay;

@@ -123,6 +123,11 @@
                         <label class="form-check-label">Процедура робиться в будь-якому
                             порядку</label>
                     </div>
+                    <div class="form-group form-check">
+                        <input type="checkbox" class="form-check-input" name="alwaysLast"
+                            [(ngModel)]="model.card.alwaysLast" />
+                        <label class="form-check-label">Завжди остання (після всіх інших процедур дня)</label>
+                    </div>
                     <div class="card mb-2">
                         <div class="card-header">
                             <h4>Процедури, що підлягають скасуванню після цієї процедури</h4>

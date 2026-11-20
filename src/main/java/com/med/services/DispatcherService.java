@@ -237,7 +237,12 @@ public class DispatcherService {
                     && card.getMustBeDoneBefore().stream().anyMatch(id -> id != p.getId() && s.pendingIds.contains(id));
                 boolean sameDay = card != null && card.getNotSameDay() != null
                     && card.getNotSameDay().stream().anyMatch(s.doneIds::contains);
-                if (waits || sameDay) continue;
+                // "always last": only when nothing else is pending
+                boolean notLastYet = card != null && card.isLast() && s.pendingIds.stream().anyMatch(id -> {
+                    Procedure op = procedures.get(id);
+                    return id != p.getId() && (op == null || op.getCard() == null || !op.getCard().isLast());
+                });
+                if (waits || sameDay || notLastYet) continue;
                 if (s.invitedProcedure != null && s.invitedProcedure != p.getId()) continue;
                 List<LocalDateTime> machines = pools.get(poolKey(p));
                 if (machines == null || machines.isEmpty()) continue;
