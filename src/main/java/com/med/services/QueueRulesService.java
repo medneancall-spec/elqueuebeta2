@@ -68,6 +68,14 @@ public class QueueRulesService {
     public String getBlocker(Talon talon, List<Talon> dayTalons) {
         Card card = card(procId(talon));
         if (card == null) return null;
+        // "always last": waits while any other (not "last") procedure of the day is pending
+        if (card.isLast()) {
+            for (Talon other : dayTalons) {
+                if (other.getId() != null && other.getId().equals(talon.getId())) continue;
+                Card oc = card(procId(other));
+                if (pending(other) && (oc == null || !oc.isLast())) return "усі інші процедури";
+            }
+        }
         for (Talon other : dayTalons) {
             if (other.getId() != null && other.getId().equals(talon.getId())) continue;
             int otherId = procId(other);
