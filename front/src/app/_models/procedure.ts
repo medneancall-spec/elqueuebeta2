@@ -10,6 +10,11 @@ export class Procedure {
     minutesPerZone = 0;
     duration = 0;
     prepTime = 0;
+    equipmentGroup = '';
+    capacityLinkProcedureId = 0;
+    capacityLinkThreshold = 0;
+    smallUnits = 0;
+    smallUnitMaxZones = 0;
     FOREIGN: number;
     VIP: number;
     BUSINESS: number;
@@ -29,4 +34,5 @@ export class Card {
     closeAfter: number[]  = new Array();
     activateAfter: number[]  = new Array();
     mustBeDoneBefore: number[]  = new Array();
+    notSameDay: number[]  = new Array();
 }

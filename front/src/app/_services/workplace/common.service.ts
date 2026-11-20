@@ -52,6 +52,8 @@ export class WorkplaceCommonService {
     // Implement a method to handle errors if any
     private handleError(err: HttpErrorResponse | any) {
         console.error('An error occurred', err);
+        // show the server's own text (e.g. ordering / capacity rules) when there is one
+        if (err && typeof err.error === 'string' && err.error.length < 300) return Observable.throw(err.error);
         return Observable.throw(err.message || err);
     }
 }

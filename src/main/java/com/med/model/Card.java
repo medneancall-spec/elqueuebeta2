@@ -20,7 +20,18 @@ public class Card {
                                           // i.e massage after water-pulling. Because of gell.
     private List<Integer> mustBeDoneBefore; //  // these procedures must be done BEFORE this procedure
 
+    private List<Integer> notSameDay;       // these procedures can not be done on the same day
+                                            // i.e. electrotherapy and high-induction magnet
+
     public Card() {}
+
+    public List<Integer> getNotSameDay() {
+        return notSameDay;
+    }
+
+    public void setNotSameDay(List<Integer> notSameDay) {
+        this.notSameDay = notSameDay;
+    }
 
     public List<Integer> getMustBeDoneBefore() {
         return mustBeDoneBefore;
