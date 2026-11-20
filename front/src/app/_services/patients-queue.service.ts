@@ -18,8 +18,14 @@ export class PatientsQueueService {
     private updateStatusUrl = config.api_path + '/patient/set/status/';
     private updateBalanceUrl = config.api_path + '/patient/update/balance/';
     private executeProcedureUrl = config.api_path + '/talon/execute/';
+    private dispatchUrl = config.api_path + '/dispatcher/today';
 
     constructor(private http: HttpClient) { }
+
+    // advisory day plan: recommended next procedure for every patient
+    getDispatch() {
+        return this.http.get<any>(this.dispatchUrl).pipe(catchError(this.handleError));
+    }
 
     getAll(date: string) {
         return this.http.get<any[]>(this.listUrl + date).pipe(catchError(this.handleError));
@@ -64,6 +70,8 @@ export class PatientsQueueService {
     // Implement a method to handle errors if any
     private handleError(err: HttpErrorResponse | any) {
         console.error('An error occurred', err);
+        // show the server's own text (e.g. ordering rules) when there is one
+        if (err && typeof err.error === 'string' && err.error.length < 300) return Observable.throw(err.error);
         return Observable.throw(err.message || err);
     }
 }

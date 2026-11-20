@@ -58,6 +58,9 @@ public class WorkPlaceService {
     @Autowired
     QueueRulesService queueRulesService;
 
+    @Autowired
+    DispatcherService dispatcherService;
+
     public Talon start(String talonId, int doctorId) {
         return start(talonId, doctorId, null);
     }
@@ -93,6 +96,7 @@ public class WorkPlaceService {
         talon.setDoctor(doctor);
         talon.setZones(zoned ? zones : 1);
         talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
+        dispatcherService.invalidate();
 
         talon.setDesc(doctor.getFullName() + ", "
     		+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
@@ -106,6 +110,7 @@ public class WorkPlaceService {
 
     ////////////////////////////////// EXECUTE //////////////////////////
     public void execute(String talonId, int zones, int doctorId, ArrayList<ArrayList<Object>> picture) {
+        dispatcherService.invalidate();
 
         Talon talon = talonService.getTalon(talonId);
         if (talon == null || talon.getActivity().equals(Activity.EXECUTED)) return;

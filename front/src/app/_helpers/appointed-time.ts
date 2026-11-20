@@ -64,3 +64,10 @@ export function slotLabel(slot: AppointedSlot, counts: { [slot: number]: number 
     const n = counts && counts[slot.value] ? counts[slot.value] : 0;
     return n > 0 ? slot.label + ' (' + n + ' зап.)' : slot.label;
 }
+
+/** "2026-11-20T14:20:00" -> "14:20" (server LocalDateTime). */
+export function hhmm(value: string): string {
+    if (!value) return '';
+    const t = ('' + value).split('T')[1] || '';
+    return t.substring(0, 5);
+}

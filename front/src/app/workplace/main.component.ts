@@ -17,6 +17,7 @@ export class WorkplaceMainComponent implements OnInit, OnDestroy {
     sub: Subscription;
     reloadFunc: any;
     items: any[] = [];
+    planned: any = {};   // dispatcher: procedureId -> planned patients
     Activity = Activity;
     Status = Status;
     updateMasonryLayout = false;
@@ -50,6 +51,14 @@ export class WorkplaceMainComponent implements OnInit, OnDestroy {
         return 'text-' + (v > 60 ? 'danger' : v > 30 ? 'success' : 'primary');
     }
 
+    hhmm(v: string) {
+        return v ? ('' + v).split('T')[1].substring(0, 5) : '';
+    }
+
+    plannedFor(procedureId: number) {
+        return (this.planned[procedureId] || []).slice(0, 3);
+    }
+
     toggleGroup(item: any) {
         item.expanded = !item.expanded;
         this.updateMasonryLayout = true;
@@ -61,6 +70,10 @@ export class WorkplaceMainComponent implements OnInit, OnDestroy {
             data => {
                 this.items = data;
                 this.loading = false;
+                this.service.getDispatch().subscribe(plan => {
+                    this.planned = (plan && plan.procedures) || {};
+                    this.updateMasonryLayout = true;
+                }, () => { this.planned = {}; });
             },
             error => {
                 this.alertService.error(error);
