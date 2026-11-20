@@ -169,10 +169,17 @@ public class PatientController {
     }
     
     @GetMapping("/talon/set/outofturn/{talonId}/{out}")
-    public Talon talonSetOutOfTurn(
+    public org.springframework.http.ResponseEntity<?> talonSetOutOfTurn(
         @PathVariable(value = "talonId") String talonId,
         @PathVariable(value = "out") boolean out) {
-        return  talonService.setOutOfTurn(talonId, out);
+        try {
+            return org.springframework.http.ResponseEntity.ok(talonService.setOutOfTurn(talonId, out));
+        } catch (IllegalStateException e) {
+            // ordering rules: readable reason for the administrator
+            return org.springframework.http.ResponseEntity.status(409)
+                .contentType(new org.springframework.http.MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8))
+                .body(e.getMessage());
+        }
     }
 
     @GetMapping("/set/status/{patientId}/{status}")

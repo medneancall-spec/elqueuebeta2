@@ -4,7 +4,8 @@ import { ModalDialogService } from 'ngx-modal-dialog';
 import * as moment from 'moment';
 
 import { Status, Activity } from '../_storage/index';
-import { PatientsQueueService, AuthService } from '../_services/index';
+import { PatientsQueueService, AuthService, AlertService } from '../_services/index';
+import { hhmm } from '../_helpers/index';
 
 import { PatientIncomeModalComponent } from '../patient/income.modal.component';
 import { PatientAssignProcedureModalComponent } from '../patient/assign-procedure.modal.component';
@@ -23,6 +24,8 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
     subTemp: Subscription;
     items: any[] = [];
     appointments: any = [];
+    plans: any = {};          // dispatcher: patientId -> day plan
+    hhmm = hhmm;
     totalPatients: number;
     hotelPatients: number;
     activePatients: number;
@@ -38,7 +41,8 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
         private viewRef: ViewContainerRef,
         private modalService: ModalDialogService,
         private service: PatientsQueueService,
-        private authService: AuthService
+        private authService: AuthService,
+        private alertService: AlertService
     ) { }
 
     ngOnInit() {
@@ -162,6 +166,8 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
     updateOutOfTurn(id: string, value: boolean, item: any) {
         this.subTemp = this.service.updateOutOfTurn(id, value).subscribe(() => {
             this.load(item.id);
+        }, error => {
+            this.alertService.error(error);
         });
     }
 
@@ -239,6 +245,23 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
         return this.authService.isSuperadmin();
     }
 
+    // dispatcher hints (only for today)
+    loadDispatch() {
+        const today = (new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000)).toISOString().slice(0, -14);
+        if (this.date !== today) { this.plans = {}; return; }
+        this.service.getDispatch().subscribe(data => {
+            const plans = {};
+            (data.patients || []).forEach(p => plans[p.patientId] = p);
+            this.plans = plans;
+        }, () => { this.plans = {}; });
+    }
+
+    isRecommended(item: any, talon: any) {
+        const p = this.plans[item.id];
+        return p && p.next && talon.procedure && p.next.procedureId === talon.procedure.id
+            && ['ACTIVE', 'INVITED'].indexOf(talon.activity) >= 0;
+    }
+
     load(itemId: string = null) {
         this.loading = true;
         this.sub = this.service.getAll(this.date).subscribe(data => {
@@ -266,6 +289,7 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
             this.notActivePatients = this.totalPatients - this.activePatients;
             this.loading = false;
             if (itemId) this.scrollToRow(itemId);
+            this.loadDispatch();
         });
     }
 
