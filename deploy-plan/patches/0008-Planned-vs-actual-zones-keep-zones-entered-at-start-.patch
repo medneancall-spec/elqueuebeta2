@@ -1,0 +1,70 @@
+From 2241ed46611daed63eb67b37782bdd1b44ab94c7 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=D0=9C=D0=B5=D0=B4=D0=BD=D0=B5=D0=B0=D0=BD?=
+ <callcenter-mednean@users.noreply.github.com>
+Date: Fri, 20 Nov 2026 15:49:37 +0200
+Subject: [PATCH 8/8] Planned vs actual zones: keep zones entered at start,
+ show on doctor page
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Talon.plannedZones stores the zones entered at start; the doctor page shows 'Виконано ділянок' with 'заплановано N' (red when different), so a procedure stopped early (patient felt unwell) is corrected before 'Завершити' and can be counted later.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ front/src/app/workplace/common.component.html        | 5 ++++-
+ src/main/java/com/med/model/Talon.java               | 9 +++++++++
+ src/main/java/com/med/services/WorkPlaceService.java | 1 +
+ 3 files changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/front/src/app/workplace/common.component.html b/front/src/app/workplace/common.component.html
+index 8b48f6b5..88539d91 100755
+--- a/front/src/app/workplace/common.component.html
++++ b/front/src/app/workplace/common.component.html
+@@ -110,7 +110,10 @@
+                 <i class="fa fa-minus fa-5x"></i>
+             </button>
+             <button class="btn btn-light btn-lg btn-block" [disabled]="loading">
+-                <h4>Зон:</h4>
++                <h4>Виконано ділянок:</h4>
++                <small class="d-block" *ngIf="item.talon.plannedZones"
++                    [ngClass]="{'text-danger font-weight-bold': item.talon.zones != item.talon.plannedZones, 'text-muted': item.talon.zones == item.talon.plannedZones}">
++                    заплановано {{item.talon.plannedZones}}<span *ngIf="item.talon.zones == item.talon.plannedZones"> · якщо зробили менше — зменшіть перед «Завершити»</span></small>
+                 <input type="number" class="form-control" [style.font-size.rem]="2"
+                     [style.text-align]="'center'" name="zones" [(ngModel)]="item.talon.zones"
+                     #zones="ngModel" />
+diff --git a/src/main/java/com/med/model/Talon.java b/src/main/java/com/med/model/Talon.java
+index 6dd94a99..bcd7e763 100755
+--- a/src/main/java/com/med/model/Talon.java
++++ b/src/main/java/com/med/model/Talon.java
+@@ -21,6 +21,15 @@ public class Talon {
+     private int appointed = 9;
+     private double appointedFloat = 8.30;
+     private LocalDateTime plannedEnd;   // estimated end: start + zones x minutes per zone (+ preparation)
++    private int plannedZones;           // zones entered at start (the actual number is "zones" at the end)
++
++    public int getPlannedZones() {
++        return plannedZones;
++    }
++
++    public void setPlannedZones(int plannedZones) {
++        this.plannedZones = plannedZones;
++    }
+     @Transient
+     private String waitingFor;
+ 
+diff --git a/src/main/java/com/med/services/WorkPlaceService.java b/src/main/java/com/med/services/WorkPlaceService.java
+index d5a2005e..7dea9ee9 100755
+--- a/src/main/java/com/med/services/WorkPlaceService.java
++++ b/src/main/java/com/med/services/WorkPlaceService.java
+@@ -95,6 +95,7 @@ public class WorkPlaceService {
+ 
+         talon.setDoctor(doctor);
+         talon.setZones(zoned ? zones : 1);
++        talon.setPlannedZones(zoned ? zones : 0);
+         talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
+         dispatcherService.invalidate();
+ 
+-- 
+2.56.0.windows.4
+

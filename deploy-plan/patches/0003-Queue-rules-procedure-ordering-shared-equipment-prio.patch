@@ -2,7 +2,7 @@ From 555f9465721adf5380acf762bff0fce123b60df7 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=D0=9C=D0=B5=D0=B4=D0=BD=D0=B5=D0=B0=D0=BD?=
  <callcenter-mednean@users.noreply.github.com>
 Date: Fri, 20 Nov 2026 10:36:17 +0200
-Subject: [PATCH 3/7] Queue rules: procedure ordering, shared equipment,
+Subject: [PATCH 3/8] Queue rules: procedure ordering, shared equipment,
  priority, slot load
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

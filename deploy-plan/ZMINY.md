@@ -1,7 +1,7 @@
 # Зміни: диспетчер черги та правила процедур
 
 Гілка `queue-dispatcher-dev`, побудована поверх `origin/DEV` (коміт `f157a71e`, «gap - half an hour ver 12.2 FIX», 18.11.2026).
-7 комітів.
+8 комітів.
 
 > **ВАЖЛИВО: версії.** Гілка `master` у GitHub — 2020 року і на 145 комітів відстає від `DEV`.
 > Сайт колцентру (195.200.245.44:8066, «version 3.01 from 18 Nov 2026») — це гілка `origin/Call`.
@@ -20,6 +20,7 @@
 | 4 | Mandatory zone count at procedure start, planned end time | Обов'язкова кількість ділянок на старті, орієнтовний час завершення |
 | 5 | Dispatcher: day plan, hints, automatic queue ordering | Диспетчер: план дня, підказки, автоматичний порядок черг, перемикач у налаштуваннях |
 | 6 | Rule "always last": manual therapy after all other procedures | Правило «завжди остання» (мануальна терапія) |
+| 8 | Planned vs actual zones | Кількість ділянок зі старту зберігається (`plannedZones`); лікар бачить «заплановано N» і може зменшити, якщо пацієнту стало погано |
 | 7 | Rule "one of the group": Hilt / MLS / ultrasound - one per day | Група «одна з»: лікар обирає одну з Hilt / Млс / УЗ, дві інші на день стають не активні |
 
 ## Бекенд (Java)
@@ -41,7 +42,7 @@
   - `smallUnits`, `smallUnitMaxZones`;
   - метод `estimateMinutes(zones)`.
 - `model/Card.java` — нові поля `notSameDay` (список), `alwaysLast` і `oneOfGroup` (рядок). Існуюче `mustBeDoneBefore` тепер працює (раніше не використовувалось); `days` = мінімальний інтервал днів.
-- `model/Talon.java` — нове поле `plannedEnd` (зберігається); `waitingFor` (лише у відповіді API).
+- `model/Talon.java` — нові поля `plannedEnd` і `plannedZones` (зберігаються); `waitingFor` (лише у відповіді API).
 - `model/Settings.java` — нове поле `autoDispatch` (Boolean; порожнє = вимкнено).
 - `TailService` — заблоковані правилами талони не показуються в черзі лікаря; місткість рахується з урахуванням обладнання; пріоритет у черзі «Бізнес» → інші рівні; при `autoDispatch` — рекомендовані диспетчером пацієнти першими (на процедурі й «запрошені» синьою стрілкою завжди вгорі).
 - `WorkPlaceService` — старт процедури:
