@@ -33,6 +33,9 @@ public class TailService {
     @Autowired
     UserService userService;
 
+    @Autowired
+    QueueRulesService queueRulesService;
+
     @PostConstruct
     void init() {
         procedureService.getAll().stream().forEach(pr -> semafor.put(pr.getId(), false));
@@ -47,11 +50,8 @@ public class TailService {
 	    // Iterate over all procedures (not only those known at startup),
 	    // so procedures created while the server runs get a signal too.
 	    procedureService.getAll().stream().forEach(procedure -> {
-	    	semafor.put(procedure.getId(), talonsForToday.stream()
-				.filter(talon -> talon.getProcedure().getId() == procedure.getId())
-				.filter(talon -> talon.getActivity().equals(Activity.ON_PROCEDURE))
-				.count() < procedure.getNumber()
-			);
+	    	// capacity rules: shared equipment, linked machines (see QueueRulesService)
+	    	semafor.put(procedure.getId(), queueRulesService.isVacant(procedure, talonsForToday));
 		});
 	    return semafor;
     }
@@ -82,8 +82,18 @@ public class TailService {
         List<Talon> talonsForToday = talonService.getTalonsForToday();
   //      List<Talon> preProcessedTalons = this.getPreprocessedTalons(talonsForToday);
 //        List<Tail> tails = preProcessedTalons.stream().filter(talon ->
+        // recalculate vacancy first, so the queues show the current state (not the previous call's)
+        this.setAllSemafors(talonsForToday);
 
-        List<Tail> tails = talonsForToday.stream().filter(talon ->
+        // ordering rules: a talon that has to wait for another procedure is not shown in its queue
+        java.util.Map<String, List<Talon>> byPatient = talonsForToday.stream()
+            .collect(Collectors.groupingBy(Talon::getPatientId));
+        List<Talon> allowed = talonsForToday.stream().filter(talon ->
+            !talon.getActivity().equals(Activity.ACTIVE)
+            || queueRulesService.getBlocker(talon, byPatient.get(talon.getPatientId())) == null)
+            .collect(Collectors.toList());
+
+        List<Tail> tails = allowed.stream().filter(talon ->
             talon.getActivity().equals(Activity.ACTIVE)
          || talon.getActivity().equals(Activity.ON_PROCEDURE)
          || talon.getActivity().equals(Activity.INVITED) )
@@ -97,7 +107,8 @@ public class TailService {
                 	.filter(patient -> patient.getDelta() != null)
                     .sorted(
                         ( Comparator.comparing(Patient::getActivityLevel)
-                              .thenComparing(Patient::getStatusLevel)
+                              // priority: "Бізнес" first, all other statuses are equal
+                              .thenComparing(patient -> patient.getStatus() == com.med.model.Status.BUSINESS ? 1 : 0)
                               .thenComparing(Patient::getDelta) ).reversed()
                 ).collect(Collectors.toList()),
                 getSemaforSignal(tail.getKey().getId())

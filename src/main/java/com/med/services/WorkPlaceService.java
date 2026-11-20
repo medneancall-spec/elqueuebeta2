@@ -55,10 +55,15 @@ public class WorkPlaceService {
     }
 
     ////////////////////////////// START ///////////////////////////////
+    @Autowired
+    QueueRulesService queueRulesService;
+
     public Talon start(String talonId, int doctorId) {
 
         Talon talon = talonService.getTalon(talonId);
         if (talon == null || talon.getActivity().equals(Activity.ON_PROCEDURE)) return null;
+        // ordering rules: this procedure has to wait for another one
+        if (queueRulesService.isBlocked(talon)) return null;
 
         Patient patient = patientService.getPatientWithTalons(talon.getPatientId());
         if (! (patient.calcActivity().equals(Activity.ACTIVE)
@@ -208,9 +213,8 @@ public class WorkPlaceService {
             		.filter(patient -> patient.getActivity().equals(Activity.ON_PROCEDURE))
                     .collect(Collectors.toList());
 	
-	            // switch semafor
-	            tail.setVacant((patients.size() < procedureService.getProcedure(
-            		tail.getProcedureId()).getNumber()));
+	            // switch semafor: capacity rules (shared machines, linked machines) - see QueueRulesService
+	            tail.setVacant(tailService.getSemaforSignal(tail.getProcedureId()));
 	
 	            // first and on procedure -> together
 	            if (invited != null) patients.add(invited);
@@ -277,6 +281,10 @@ public class WorkPlaceService {
     
     public Talon addZone(String talonId) {
     	Talon talon = talonService.getTalon(talonId);
+    	// e.g. the 2-channel electrotherapy unit: no free machine for more zones
+    	if (!queueRulesService.canHaveZones(talon, talon.getZones() + 1, talonService.getTalonsForToday())) {
+    		throw new IllegalStateException("Немає вільного апарата для такої кількості зон");
+    	}
     	talon.setZones(talon.getZones() + 1);
     	talon.setDesc(talon.getDesc() + userService.getCurrentUserInfo().getFullName() + ", " 
 			+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
