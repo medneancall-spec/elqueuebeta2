@@ -35,8 +35,8 @@
 ## 2. Отримати код
 
 Варіант А — з цієї папки (`D:\elqueuebeta\elqueuebeta-dev\deploy-plan`):
-- `patches/0001…0006-*.patch`, накласти: `git am deploy-plan/patches/*.patch`
-- або `queue-dispatcher-dev.bundle`: `git fetch queue-dispatcher-dev.bundle queue-dispatcher-dev:queue-dispatcher-dev`
+- `patches/0001…0007-*.patch`, накласти: `git am deploy-plan/patches/*.patch`
+- або `queue-dispatcher-dev.bundle`: `git fetch queue-dispatcher-dev.bundle queue-dispatcher-code:queue-dispatcher-dev`
 
 Злити в гілку, що працює на сервері:
 ```bash

@@ -1,8 +1,8 @@
-From 4fb735ece55a3b2dbdd7aa49b026d78240f37e95 Mon Sep 17 00:00:00 2001
+From 8ff1aeca767fc352db8bdb26b980f0e881e6fb82 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=D0=9C=D0=B5=D0=B4=D0=BD=D0=B5=D0=B0=D0=BD?=
  <callcenter-mednean@users.noreply.github.com>
 Date: Fri, 20 Nov 2026 11:33:21 +0200
-Subject: [PATCH 06/11] Rule "always last": manual therapy after all other
+Subject: [PATCH 6/7] Rule "always last": manual therapy after all other
  procedures of the day
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
