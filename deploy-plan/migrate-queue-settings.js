@@ -11,7 +11,7 @@ var CFG = {
   RULES:          true,   // правила черговості в картці процедури (нові поля + інтервал днів)
   EQUIPMENT:      true,   // спільні апарати, УЗ біля електро, двоканальний електро (нові поля)
   PLACES:         (typeof PLACES === 'undefined') ? true : PLACES,    // кількість місць (number) за таблицею клініки
-  ZONED:          (typeof ZONED === 'undefined') ? false : ZONED,     // «Зональна» — ВПЛИВАЄ НА ЦІНУ (ціна × ділянки)
+  ZONED:          (typeof ZONED === 'undefined') ? true : ZONED,      // «Зональна» за рішенням клініки 20.11: Мануальна, Ручна розробка, Текар, HiTop, Пресотерапія — НЕ зональні (ціна за сеанс)
   CABINET:        (typeof CABINET === 'undefined') ? false : CABINET, // номер кабінету
   PRICES:         (typeof PRICES === 'undefined') ? false : PRICES,   // ціни з прайсу — вимкнено, на сервері вже є реальні
   AUTO_DISPATCH:  (typeof AUTO_DISPATCH === 'undefined') ? true : AUTO_DISPATCH, // увімкнути «Автоматичний диспетчер»
@@ -419,7 +419,7 @@ var DATA = [
  {
   "id": 63,
   "name": "Пресотерапія",
-  "zoned": true,
+  "zoned": false,
   "number": 1,
   "cabinet": 0,
   "minutesPerZone": 25,
