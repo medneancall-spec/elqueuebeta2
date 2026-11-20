@@ -36,4 +36,5 @@ export class Card {
     mustBeDoneBefore: number[]  = new Array();
     notSameDay: number[]  = new Array();
     alwaysLast = false;
+    oneOfGroup = '';
 }
