@@ -1,0 +1,1007 @@
+From e7a8dad0f42d6957b1190990ad9978baeb12867b Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=D0=9C=D0=B5=D0=B4=D0=BD=D0=B5=D0=B0=D0=BD?=
+ <callcenter-mednean@users.noreply.github.com>
+Date: Fri, 20 Nov 2026 11:17:37 +0200
+Subject: [PATCH 5/6] Dispatcher: day plan, hints, automatic queue ordering
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- DispatcherService simulates the rest of the day (greedy): every free
+  patient takes the allowed procedure with the earliest start, using
+  machine capacity/equipment groups, ordering rules, planned ends of
+  running procedures and typical zones from the patient's history;
+  Бізнес first, then longest waiting. GET /api/dispatcher/today.
+- Reception queue: "далі: процедура · кабінет/зал · ~час · перед ним N",
+  current procedure end, estimated finish of the day; recommended
+  procedure highlighted in the patient's list.
+- Doctor pages: "За планом" (next planned patients) per procedure, and
+  where the patient goes after the current procedure.
+- Settings "Автоматичний диспетчер": when on, doctors' queues put the
+  recommended patients first (planned order); on procedure and manually
+  invited (blue arrow) patients always stay on top. Off = hints only.
+- Blue arrow refuses procedures blocked by ordering rules (409 with the
+  reason) instead of leaving the patient stuck.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../app/_services/patients-queue.service.ts   | 154 ++++-----
+ .../app/_services/workplace/common.service.ts |   6 +
+ .../app/_services/workplace/main.service.ts   |   6 +
+ .../app/patients-queue/list.component.html    |  12 +-
+ .../src/app/patients-queue/list.component.ts  |  28 +-
+ front/src/app/settings/form.component.html    |   6 +
+ front/src/app/settings/form.component.ts      |   3 +-
+ front/src/app/workplace/common.component.html |   4 +
+ front/src/app/workplace/common.component.ts   |   7 +-
+ front/src/app/workplace/main.component.html   |   5 +
+ front/src/app/workplace/main.component.ts     |  13 +
+ .../med/controller/DispatcherController.java  |  24 ++
+ .../com/med/controller/PatientController.java |  11 +-
+ src/main/java/com/med/model/Settings.java     |  15 +
+ .../com/med/services/DispatcherService.java   | 308 ++++++++++++++++++
+ .../java/com/med/services/TailService.java    |  29 ++
+ .../java/com/med/services/TalonService.java   |  16 +
+ .../com/med/services/WorkPlaceService.java    |   5 +
+ 18 files changed, 572 insertions(+), 80 deletions(-)
+ create mode 100644 src/main/java/com/med/controller/DispatcherController.java
+ create mode 100644 src/main/java/com/med/services/DispatcherService.java
+
+diff --git a/front/src/app/_services/patients-queue.service.ts b/front/src/app/_services/patients-queue.service.ts
+index cfb83637..423abdf5 100755
+--- a/front/src/app/_services/patients-queue.service.ts
++++ b/front/src/app/_services/patients-queue.service.ts
+@@ -1,73 +1,81 @@
+-import { Injectable } from '@angular/core';
+-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+-import { Observable } from 'rxjs/Observable';
+-import { catchError } from 'rxjs/operators';
+-import 'rxjs/add/observable/throw';
+-import { config } from '../../config';
+-
+-@Injectable()
+-export class PatientsQueueService {
+-    // Define the routes we are going to interact with
+-    private listUrl = config.api_path + '/patient/list/date/';
+-    private tailsUrl = config.api_path + '/tail/list';
+-    private listByProcedureUrl = config.api_path + '/patient/list/procedure/';
+-    private deleteUrl = config.api_path + '/patient/delete/';
+-    private updateActivityUrl = config.api_path + '/patient/talon/set/activity/';
+-    private updateActivityAllUrl = config.api_path + '/patient/talon/setall/activity/';
+-    private updateActivityAllForTheDayUrl = config.api_path + '/patient/talon/setall/activity-day/';
+-    private updateOutOfTurnUrl = config.api_path + '/patient/talon/set/outofturn/';
+-    private updateStatusUrl = config.api_path + '/patient/set/status/';
+-    private updateBalanceUrl = config.api_path + '/patient/update/balance/';
+-    private executeProcedureUrl = config.api_path + '/talon/execute/';
+-
+-    constructor(private http: HttpClient) { }
+-
+-    getAll(date: string) {
+-        return this.http.get<any[]>(this.listUrl + date).pipe(catchError(this.handleError));
+-    }
+-
+-    getTails() {
+-        return this.http.get<any[]>(this.tailsUrl).pipe(catchError(this.handleError));
+-    }
+-
+-    getAllByProcedure(id: number) {
+-        return this.http.get<any[]>(this.listByProcedureUrl + id).pipe(catchError(this.handleError));
+-    }
+-
+-    updateActivity(id: string, value: string) {
+-        return this.http.get(this.updateActivityUrl + id + '/' + value).pipe(catchError(this.handleError));
+-    }
+-
+-    updateActivityAll(id: string, value: string) {
+-        return this.http.get(this.updateActivityAllUrl + id + '/' + value).pipe(catchError(this.handleError));
+-    }
+-    updateActivityAllForTheDay(id: string, value: string, date: string) {
+-        return this.http.get(this.updateActivityAllForTheDayUrl + id + '/' + value + '/' + date).pipe(catchError(this.handleError));
+-    }
+-
+-    updateOutOfTurn(id: string, value: boolean) {
+-        return this.http.get(this.updateOutOfTurnUrl + id + '/' + value).pipe(catchError(this.handleError));
+-    }
+-
+-    updateStatus(id: string, value: string) {
+-        return this.http.get(this.updateStatusUrl + id + '/' + value).pipe(catchError(this.handleError));
+-    }
+-
+-    updateBalance(id: string, value: string) {
+-        return this.http.get(this.updateBalanceUrl + id + '/' + value).pipe(catchError(this.handleError));
+-    }
+-
+-    executeProcedure(talonId: string) {
+-        return this.http.get(this.executeProcedureUrl + talonId).pipe(catchError(this.handleError));
+-    }
+-
+-    delete(id: string) {
+-        return this.http.get(this.deleteUrl + id).pipe(catchError(this.handleError));
+-    }
+-
+-    // Implement a method to handle errors if any
+-    private handleError(err: HttpErrorResponse | any) {
+-        console.error('An error occurred', err);
+-        return Observable.throw(err.message || err);
+-    }
+-}
++import { Injectable } from '@angular/core';
++import { HttpClient, HttpErrorResponse } from '@angular/common/http';
++import { Observable } from 'rxjs/Observable';
++import { catchError } from 'rxjs/operators';
++import 'rxjs/add/observable/throw';
++import { config } from '../../config';
++
++@Injectable()
++export class PatientsQueueService {
++    // Define the routes we are going to interact with
++    private listUrl = config.api_path + '/patient/list/date/';
++    private tailsUrl = config.api_path + '/tail/list';
++    private listByProcedureUrl = config.api_path + '/patient/list/procedure/';
++    private deleteUrl = config.api_path + '/patient/delete/';
++    private updateActivityUrl = config.api_path + '/patient/talon/set/activity/';
++    private updateActivityAllUrl = config.api_path + '/patient/talon/setall/activity/';
++    private updateActivityAllForTheDayUrl = config.api_path + '/patient/talon/setall/activity-day/';
++    private updateOutOfTurnUrl = config.api_path + '/patient/talon/set/outofturn/';
++    private updateStatusUrl = config.api_path + '/patient/set/status/';
++    private updateBalanceUrl = config.api_path + '/patient/update/balance/';
++    private executeProcedureUrl = config.api_path + '/talon/execute/';
++    private dispatchUrl = config.api_path + '/dispatcher/today';
++
++    constructor(private http: HttpClient) { }
++
++    // advisory day plan: recommended next procedure for every patient
++    getDispatch() {
++        return this.http.get<any>(this.dispatchUrl).pipe(catchError(this.handleError));
++    }
++
++    getAll(date: string) {
++        return this.http.get<any[]>(this.listUrl + date).pipe(catchError(this.handleError));
++    }
++
++    getTails() {
++        return this.http.get<any[]>(this.tailsUrl).pipe(catchError(this.handleError));
++    }
++
++    getAllByProcedure(id: number) {
++        return this.http.get<any[]>(this.listByProcedureUrl + id).pipe(catchError(this.handleError));
++    }
++
++    updateActivity(id: string, value: string) {
++        return this.http.get(this.updateActivityUrl + id + '/' + value).pipe(catchError(this.handleError));
++    }
++
++    updateActivityAll(id: string, value: string) {
++        return this.http.get(this.updateActivityAllUrl + id + '/' + value).pipe(catchError(this.handleError));
++    }
++    updateActivityAllForTheDay(id: string, value: string, date: string) {
++        return this.http.get(this.updateActivityAllForTheDayUrl + id + '/' + value + '/' + date).pipe(catchError(this.handleError));
++    }
++
++    updateOutOfTurn(id: string, value: boolean) {
++        return this.http.get(this.updateOutOfTurnUrl + id + '/' + value).pipe(catchError(this.handleError));
++    }
++
++    updateStatus(id: string, value: string) {
++        return this.http.get(this.updateStatusUrl + id + '/' + value).pipe(catchError(this.handleError));
++    }
++
++    updateBalance(id: string, value: string) {
++        return this.http.get(this.updateBalanceUrl + id + '/' + value).pipe(catchError(this.handleError));
++    }
++
++    executeProcedure(talonId: string) {
++        return this.http.get(this.executeProcedureUrl + talonId).pipe(catchError(this.handleError));
++    }
++
++    delete(id: string) {
++        return this.http.get(this.deleteUrl + id).pipe(catchError(this.handleError));
++    }
++
++    // Implement a method to handle errors if any
++    private handleError(err: HttpErrorResponse | any) {
++        console.error('An error occurred', err);
++        // show the server's own text (e.g. ordering rules) when there is one
++        if (err && typeof err.error === 'string' && err.error.length < 300) return Observable.throw(err.error);
++        return Observable.throw(err.message || err);
++    }
++}
+diff --git a/front/src/app/_services/workplace/common.service.ts b/front/src/app/_services/workplace/common.service.ts
+index 442cde96..6af4892e 100755
+--- a/front/src/app/_services/workplace/common.service.ts
++++ b/front/src/app/_services/workplace/common.service.ts
+@@ -11,6 +11,7 @@ export class WorkplaceCommonService {
+     private getPatientUrl = config.api_path + '/workplace/patient/';
+     private commentProcedureUrl = config.api_path + '/workplace/comment/';
+     private startProcedureUrl = config.api_path + '/workplace/start/';
++    private dispatchUrl = config.api_path + '/dispatcher/today';
+     private cancelProcedureUrl = config.api_path + '/workplace/cancel/';
+     private executeProcedureUrl = config.api_path + '/workplace/execute/';
+     private zoneSubUrl = config.api_path + '/workplace/subzone/';
+@@ -18,6 +19,11 @@ export class WorkplaceCommonService {
+ 
+     constructor(private http: HttpClient) { }
+ 
++    // advisory day plan: recommended next procedure for every patient
++    getDispatch() {
++        return this.http.get<any>(this.dispatchUrl).pipe(catchError(this.handleError));
++    }
++
+     getPatient(patientId: string, procedureId: number) {
+         return this.http.get(this.getPatientUrl + patientId + '/' + procedureId)
+             .pipe(catchError(this.handleError));
+diff --git a/front/src/app/_services/workplace/main.service.ts b/front/src/app/_services/workplace/main.service.ts
+index ef7dac3b..1fdd1963 100755
+--- a/front/src/app/_services/workplace/main.service.ts
++++ b/front/src/app/_services/workplace/main.service.ts
+@@ -9,9 +9,15 @@ import { config } from '../../../config';
+ export class WorkplaceMainService {
+     // Define the routes we are going to interact with
+     private getTailsUrl = config.api_path + '/workplace/tails/';
++    private dispatchUrl = config.api_path + '/dispatcher/today';
+ 
+     constructor(private http: HttpClient) { }
+ 
++    // advisory day plan: recommended next procedure for every patient
++    getDispatch() {
++        return this.http.get<any>(this.dispatchUrl).pipe(catchError(this.handleError));
++    }
++
+     getTails() {
+         return this.http.get(this.getTailsUrl).pipe(catchError(this.handleError));
+     }
+diff --git a/front/src/app/patients-queue/list.component.html b/front/src/app/patients-queue/list.component.html
+index 424a3cdf..51bfa9f9 100755
+--- a/front/src/app/patients-queue/list.component.html
++++ b/front/src/app/patients-queue/list.component.html
+@@ -83,7 +83,16 @@
+             <tr (click)="item.expanded=!item.expanded" id="row-{{item.id}}" [ngStyle]="{'cursor': 'pointer'}"
+                 [ngClass]="{'table-secondary': item.appointed % 2 != 0}">
+                 <td><i [ngClass]="{'fa': true, 'fa-caret-right': !item.expanded, 'fa-caret-down': item.expanded }"></i></td>
+-                <td>{{item.person.fullName}}</td>
++                <td>{{item.person.fullName}}
++                    <div class="small" *ngIf="plans[item.id] as plan">
++                        <span *ngIf="plan.current" class="text-muted">зараз: {{plan.current.procedureName}} до ~{{hhmm(plan.current.end)}}</span>
++                        <span *ngIf="plan.next" class="text-info">
++                            <span *ngIf="plan.current"> → </span>далі: <strong>{{plan.next.procedureName}}</strong>
++                            · {{plan.next.cabinet ? 'каб. ' + plan.next.cabinet : 'зал'}} · ~{{hhmm(plan.next.start)}}<span *ngIf="plan.next.ahead > 0"> · перед ним {{plan.next.ahead}}</span>
++                        </span>
++                        <span *ngIf="plan.finish" class="text-muted"> · завершить ~{{hhmm(plan.finish)}}</span>
++                    </div>
++                </td>
+                 <td>
+                   <i [ngClass]="{'text-success': item.person.informated === 'TRUE', 'text-danger': item.person.informated === 'FALSE'}"
+                      class="fa fa-info-circle" aria-hidden="true"
+@@ -161,6 +170,7 @@
+                                             class="btn btn-{{Activity[talon.activity].cssClass}}">
+                                             {{talon.procedure.name}} </span> <span>{{getTalonInfo(talon)}}</span>
+                                             <span *ngIf="talon.waitingFor" class="badge badge-warning ml-1">чекає: {{talon.waitingFor}}</span>
++                                            <span *ngIf="isRecommended(item, talon)" class="badge badge-info ml-1">рекомендовано далі</span>
+                                     </p>
+                                 </div>
+                                 <div class="col-auto" *ngIf="['EXECUTED', 'CANCELED'].indexOf(talon.activity) < 0
+diff --git a/front/src/app/patients-queue/list.component.ts b/front/src/app/patients-queue/list.component.ts
+index b7049e6f..02081ffb 100755
+--- a/front/src/app/patients-queue/list.component.ts
++++ b/front/src/app/patients-queue/list.component.ts
+@@ -4,7 +4,8 @@ import { ModalDialogService } from 'ngx-modal-dialog';
+ import * as moment from 'moment';
+ 
+ import { Status, Activity } from '../_storage/index';
+-import { PatientsQueueService, AuthService } from '../_services/index';
++import { PatientsQueueService, AuthService, AlertService } from '../_services/index';
++import { hhmm } from '../_helpers/index';
+ 
+ import { PatientIncomeModalComponent } from '../patient/income.modal.component';
+ import { PatientAssignProcedureModalComponent } from '../patient/assign-procedure.modal.component';
+@@ -23,6 +24,8 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
+     subTemp: Subscription;
+     items: any[] = [];
+     appointments: any = [];
++    plans: any = {};          // dispatcher: patientId -> day plan
++    hhmm = hhmm;
+     totalPatients: number;
+     hotelPatients: number;
+     activePatients: number;
+@@ -38,7 +41,8 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
+         private viewRef: ViewContainerRef,
+         private modalService: ModalDialogService,
+         private service: PatientsQueueService,
+-        private authService: AuthService
++        private authService: AuthService,
++        private alertService: AlertService
+     ) { }
+ 
+     ngOnInit() {
+@@ -162,6 +166,8 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
+     updateOutOfTurn(id: string, value: boolean, item: any) {
+         this.subTemp = this.service.updateOutOfTurn(id, value).subscribe(() => {
+             this.load(item.id);
++        }, error => {
++            this.alertService.error(error);
+         });
+     }
+ 
+@@ -239,6 +245,23 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
+         return this.authService.isSuperadmin();
+     }
+ 
++    // dispatcher hints (only for today)
++    loadDispatch() {
++        const today = (new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000)).toISOString().slice(0, -14);
++        if (this.date !== today) { this.plans = {}; return; }
++        this.service.getDispatch().subscribe(data => {
++            const plans = {};
++            (data.patients || []).forEach(p => plans[p.patientId] = p);
++            this.plans = plans;
++        }, () => { this.plans = {}; });
++    }
++
++    isRecommended(item: any, talon: any) {
++        const p = this.plans[item.id];
++        return p && p.next && talon.procedure && p.next.procedureId === talon.procedure.id
++            && ['ACTIVE', 'INVITED'].indexOf(talon.activity) >= 0;
++    }
++
+     load(itemId: string = null) {
+         this.loading = true;
+         this.sub = this.service.getAll(this.date).subscribe(data => {
+@@ -266,6 +289,7 @@ export class PatientsQueueListComponent implements OnInit, OnDestroy {
+             this.notActivePatients = this.totalPatients - this.activePatients;
+             this.loading = false;
+             if (itemId) this.scrollToRow(itemId);
++            this.loadDispatch();
+         });
+     }
+ 
+diff --git a/front/src/app/settings/form.component.html b/front/src/app/settings/form.component.html
+index 2cc8a722..4663302d 100755
+--- a/front/src/app/settings/form.component.html
++++ b/front/src/app/settings/form.component.html
+@@ -35,6 +35,12 @@
+ 	            </select>
+                 <div *ngIf="f.submitted && !salaryItemId.valid" class="help-block">Поле обов`язкове</div>
+             </div>
++            <div class="form-group form-check mt-4">
++                <input type="checkbox" class="form-check-input" id="autoDispatch" name="autoDispatch"
++                    [(ngModel)]="model.autoDispatch" />
++                <label class="form-check-label" for="autoDispatch">Автоматичний диспетчер
++                    (сам ставить пацієнтів першими в черги лікарів за планом; вимкнено = лише підказки)</label>
++            </div>
+             <div class="form-group mt-5">
+                 <button [disabled]="loading" class="btn btn-primary">Зберегти</button>
+                 <button [routerLink]="['/']" class="btn btn-link">Скасувати</button>
+diff --git a/front/src/app/settings/form.component.ts b/front/src/app/settings/form.component.ts
+index 40e6e092..b6646235 100755
+--- a/front/src/app/settings/form.component.ts
++++ b/front/src/app/settings/form.component.ts
+@@ -15,7 +15,8 @@ export class SettingsFormComponent implements OnInit, OnDestroy {
+         tax: 0,
+         canteen: 0,
+         extractionItemId: 'other',
+-        salaryItemId: 'other'
++        salaryItemId: 'other',
++        autoDispatch: false
+     };
+     outcomeItems: any;
+     sub: Subscription;
+diff --git a/front/src/app/workplace/common.component.html b/front/src/app/workplace/common.component.html
+index 4f872ae5..8b48f6b5 100755
+--- a/front/src/app/workplace/common.component.html
++++ b/front/src/app/workplace/common.component.html
+@@ -39,6 +39,10 @@
+             <div class="alert alert-info mb-2" *ngIf="procedureStarted && item.talon.plannedEnd">
+                 Орієнтовне завершення: <strong>{{item.talon.plannedEnd | date: 'HH:mm'}}</strong>
+             </div>
++            <div class="mb-2 text-info" *ngIf="nextForPatient">
++                Після цієї процедури пацієнт піде на: <strong>{{nextForPatient.procedureName}}</strong>
++                ({{nextForPatient.cabinet ? 'каб. ' + nextForPatient.cabinet : 'зал'}}, ~{{nextForPatient.start | date: 'HH:mm'}})
++            </div>
+             <button class="btn btn-primary btn-lg btn-block" [style.min-height.px]="100"
+                 (click)="startProcedure()" [hidden]="procedureStarted" [disabled]="loading || !canStart()">
+                 <h3 class="font-weight-bold">
+diff --git a/front/src/app/workplace/common.component.ts b/front/src/app/workplace/common.component.ts
+index f090b9b6..a0a943e8 100755
+--- a/front/src/app/workplace/common.component.ts
++++ b/front/src/app/workplace/common.component.ts
+@@ -40,7 +40,8 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
+     patientId: string;
+     procedureId: number;
+     procedureStarted = false;
+-    startZones: number = null;   // mandatory for zoned procedures before start
++    startZones: number = null;
++    nextForPatient: any = null;   // dispatcher: where the patient goes after this procedure   // mandatory for zoned procedures before start
+     isUSI = false;
+     model: any = { comment: '' };
+ 
+@@ -80,6 +81,10 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
+             this.item = data;
+             this.loading = false;
+             this.procedureStarted = ('ON_PROCEDURE' === this.item.talon.activity);
++            this.service.getDispatch().subscribe(plan => {
++                const p = (plan.patients || []).find(x => x.patientId === this.patientId);
++                this.nextForPatient = p ? (p.plan || []).find(s => s.procedureId !== this.procedureId) : null;
++            }, () => { this.nextForPatient = null; });
+             this.isUSI = ('USI' === this.item.talon.procedure.procedureType);
+ 
+             setTimeout(() => {
+diff --git a/front/src/app/workplace/main.component.html b/front/src/app/workplace/main.component.html
+index d18dfc8b..5e934ebc 100755
+--- a/front/src/app/workplace/main.component.html
++++ b/front/src/app/workplace/main.component.html
+@@ -17,6 +17,11 @@
+         <span class="badge pull-right" [hidden]="!group.freeChoice">{{group.patients?.length}}</span>
+         <span class="masonry-header-title">{{group.procedureName}}</span>
+     </div>
++    <div class="small px-2 py-1 bg-light" *ngIf="plannedFor(group.procedureId).length">
++        За планом:
++        <span *ngFor="let p of plannedFor(group.procedureId); let last = last">
++            <strong>{{p.shortName}}</strong> ~{{hhmm(p.start)}}<span *ngIf="!last">, </span></span>
++    </div>
+     <div [ngClass]="{'masonry-body': true, 'expanded': group?.expanded}">
+         <div *ngFor="let item of group.patients">
+ 
+diff --git a/front/src/app/workplace/main.component.ts b/front/src/app/workplace/main.component.ts
+index 1b7a0e36..1ccabb30 100755
+--- a/front/src/app/workplace/main.component.ts
++++ b/front/src/app/workplace/main.component.ts
+@@ -17,6 +17,7 @@ export class WorkplaceMainComponent implements OnInit, OnDestroy {
+     sub: Subscription;
+     reloadFunc: any;
+     items: any[] = [];
++    planned: any = {};   // dispatcher: procedureId -> planned patients
+     Activity = Activity;
+     Status = Status;
+     updateMasonryLayout = false;
+@@ -50,6 +51,14 @@ export class WorkplaceMainComponent implements OnInit, OnDestroy {
+         return 'text-' + (v > 60 ? 'danger' : v > 30 ? 'success' : 'primary');
+     }
+ 
++    hhmm(v: string) {
++        return v ? ('' + v).split('T')[1].substring(0, 5) : '';
++    }
++
++    plannedFor(procedureId: number) {
++        return (this.planned[procedureId] || []).slice(0, 3);
++    }
++
+     toggleGroup(item: any) {
+         item.expanded = !item.expanded;
+         this.updateMasonryLayout = true;
+@@ -61,6 +70,10 @@ export class WorkplaceMainComponent implements OnInit, OnDestroy {
+             data => {
+                 this.items = data;
+                 this.loading = false;
++                this.service.getDispatch().subscribe(plan => {
++                    this.planned = (plan && plan.procedures) || {};
++                    this.updateMasonryLayout = true;
++                }, () => { this.planned = {}; });
+             },
+             error => {
+                 this.alertService.error(error);
+diff --git a/src/main/java/com/med/controller/DispatcherController.java b/src/main/java/com/med/controller/DispatcherController.java
+new file mode 100644
+index 00000000..a992fb5c
+--- /dev/null
++++ b/src/main/java/com/med/controller/DispatcherController.java
+@@ -0,0 +1,24 @@
++package com.med.controller;
++
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.web.bind.annotation.CrossOrigin;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++import com.med.services.DispatcherService;
++
++/** Advisory day plan: recommended next procedure for every patient, for reception and doctors. */
++@RestController
++@RequestMapping("/api/dispatcher")
++@CrossOrigin("*")
++public class DispatcherController {
++
++    @Autowired
++    DispatcherService service;
++
++    @GetMapping("/today")
++    public DispatcherService.DayPlan today() {
++        return service.planToday();
++    }
++}
+diff --git a/src/main/java/com/med/controller/PatientController.java b/src/main/java/com/med/controller/PatientController.java
+index 58314c23..c367de6a 100755
+--- a/src/main/java/com/med/controller/PatientController.java
++++ b/src/main/java/com/med/controller/PatientController.java
+@@ -169,10 +169,17 @@ public class PatientController {
+     }
+     
+     @GetMapping("/talon/set/outofturn/{talonId}/{out}")
+-    public Talon talonSetOutOfTurn(
++    public org.springframework.http.ResponseEntity<?> talonSetOutOfTurn(
+         @PathVariable(value = "talonId") String talonId,
+         @PathVariable(value = "out") boolean out) {
+-        return  talonService.setOutOfTurn(talonId, out);
++        try {
++            return org.springframework.http.ResponseEntity.ok(talonService.setOutOfTurn(talonId, out));
++        } catch (IllegalStateException e) {
++            // ordering rules: readable reason for the administrator
++            return org.springframework.http.ResponseEntity.status(409)
++                .contentType(new org.springframework.http.MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8))
++                .body(e.getMessage());
++        }
+     }
+ 
+     @GetMapping("/set/status/{patientId}/{status}")
+diff --git a/src/main/java/com/med/model/Settings.java b/src/main/java/com/med/model/Settings.java
+index ef30d708..310a4bb0 100755
+--- a/src/main/java/com/med/model/Settings.java
++++ b/src/main/java/com/med/model/Settings.java
+@@ -13,8 +13,23 @@ public class Settings {
+     private String extractionItemId;
+     private String salaryItemId;
+ 
++    // automatic dispatcher: orders doctors' queues by the day plan (false = hints only)
++    private Boolean autoDispatch;
++
+     public Settings() {}
+ 
++    public Boolean getAutoDispatch() {
++        return autoDispatch;
++    }
++
++    public void setAutoDispatch(Boolean autoDispatch) {
++        this.autoDispatch = autoDispatch;
++    }
++
++    public boolean isAutoDispatchOn() {
++        return Boolean.TRUE.equals(autoDispatch);
++    }
++
+ 	public Settings(int tax, int canteen, String extractionItemId, String salaryItemId) {
+ 		this.tax = tax;
+ 		this.canteen = canteen;
+diff --git a/src/main/java/com/med/services/DispatcherService.java b/src/main/java/com/med/services/DispatcherService.java
+new file mode 100644
+index 00000000..94b98241
+--- /dev/null
++++ b/src/main/java/com/med/services/DispatcherService.java
+@@ -0,0 +1,308 @@
++package com.med.services;
++
++import java.time.LocalDate;
++import java.time.LocalDateTime;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.stream.Collectors;
++
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.stereotype.Service;
++
++import com.med.model.Activity;
++import com.med.model.Card;
++import com.med.model.Patient;
++import com.med.model.Procedure;
++import com.med.model.Status;
++import com.med.model.Talon;
++import com.med.repository.TalonRepository;
++
++/**
++ * Dispatcher: simulates the rest of the day and recommends to every patient
++ * the next procedure where he can start the earliest, respecting ordering rules
++ * (QueueRulesService) and machine capacity. Advisory only: it does not change queues.
++ *
++ * Model (greedy simulation):
++ *  - every procedure (or equipment group) has N machines; a machine is free now
++ *    or at the planned end of the patient on it;
++ *  - a patient is free now, or at the planned end of his current procedure;
++ *  - repeatedly the patient who is free first (Бізнес first, then the one waiting longer)
++ *    takes the allowed procedure with the earliest possible start;
++ *  - duration = zones x minutes per zone (zones from the last time the patient had it, else 1)
++ *    or fixed duration, plus preparation time.
++ */
++@Service
++public class DispatcherService {
++
++    private static final List<Activity> FINISHED =
++        Arrays.asList(Activity.EXECUTED, Activity.CANCELED, Activity.EXPIRED);
++
++    @Autowired
++    TalonRepository talonRepository;
++
++    @Autowired
++    ProcedureService procedureService;
++
++    @Autowired
++    PatientService patientService;
++
++    @Autowired
++    QueueRulesService queueRulesService;
++
++    // ------------------------------------------------------------------ result DTOs
++
++    public static class Step {
++        public int procedureId;
++        public String procedureName;
++        public int cabinet;
++        public LocalDateTime start;
++        public LocalDateTime end;
++        public int ahead;          // patients planned on the same machines before this one
++        public boolean blockedNow; // has to wait for another procedure of the patient right now
++    }
++
++    public static class PatientPlan {
++        public String patientId;
++        public String shortName;     // "Прізвище І."
++        public boolean business;
++        public Step current;         // procedure the patient is on now (if any)
++        public Step next;            // recommended next procedure
++        public List<Step> plan = new ArrayList<>();
++        public LocalDateTime finish; // estimated end of all procedures today
++    }
++
++    public static class DayPlan {
++        public LocalDateTime calculatedAt;
++        public List<PatientPlan> patients = new ArrayList<>();
++        /** procedureId -> planned patients in order (for doctors) */
++        public Map<Integer, List<Map<String, Object>>> procedures = new LinkedHashMap<>();
++    }
++
++    // ------------------------------------------------------------------ helpers
++
++    private static int procId(Talon t) {
++        return t.getProcedure() == null ? -1 : t.getProcedure().getId();
++    }
++
++    public static String shortName(String fullName) {
++        if (fullName == null) return "";
++        String[] parts = fullName.trim().split("\\s+");
++        if (parts.length == 0 || parts[0].isEmpty()) return "";
++        return parts.length > 1 ? parts[0] + " " + parts[1].substring(0, 1) + "." : parts[0];
++    }
++
++    private String poolKey(Procedure p) {
++        String g = p.getEquipmentGroup();
++        return (g == null || g.trim().isEmpty()) ? "p" + p.getId() : "g" + g.trim().toLowerCase();
++    }
++
++    /** Zones the patient usually has on this procedure: from the last executed talon, else 1. */
++    private int typicalZones(List<Talon> history, int procedureId) {
++        return history.stream()
++            .filter(t -> procId(t) == procedureId && t.getActivity() == Activity.EXECUTED)
++            .max(Comparator.comparing(Talon::getDate))
++            .map(t -> Math.max(t.getZones(), 1)).orElse(1);
++    }
++
++    private static LocalDateTime max(LocalDateTime a, LocalDateTime b) {
++        return a.isAfter(b) ? a : b;
++    }
++
++    // ------------------------------------------------------------------ simulation
++
++    private volatile DayPlan cached;
++    private volatile long cachedAt;
++
++    /** Same as planToday(), reused for 3 seconds (queues are requested many times per page). */
++    public DayPlan planTodayCached() {
++        long now = System.currentTimeMillis();
++        DayPlan c = cached;
++        if (c != null && now - cachedAt < 3000) return c;
++        c = planToday();
++        cached = c; cachedAt = now;
++        return c;
++    }
++
++    /** Drop the cached plan (after start / finish / activation). */
++    public void invalidate() {
++        cached = null;
++    }
++
++    public DayPlan planToday() {
++        LocalDateTime now = LocalDateTime.now().withSecond(0).withNano(0);
++        List<Talon> today = talonRepository.findByDate(LocalDate.now());
++        Map<Integer, Procedure> procedures = procedureService.getAll().stream()
++            .collect(Collectors.toMap(Procedure::getId, p -> p, (a, b) -> a));
++
++        // machine pools: key -> free times of every machine
++        Map<String, List<LocalDateTime>> pools = new HashMap<>();
++        Map<String, Integer> poolAhead = new HashMap<>();
++        for (Procedure p : procedures.values()) {
++            String key = poolKey(p);
++            int capacity = queueRulesService.capacity(p, today);
++            List<LocalDateTime> machines = pools.computeIfAbsent(key, k -> new ArrayList<>());
++            while (machines.size() < capacity) machines.add(now);
++        }
++
++        Map<String, List<Talon>> byPatient = today.stream()
++            .collect(Collectors.groupingBy(Talon::getPatientId));
++
++        class Sim {
++            Patient patient;
++            PatientPlan plan = new PatientPlan();
++            LocalDateTime freeAt;
++            List<Talon> remaining = new ArrayList<>();
++            Set<Integer> pendingIds = new HashSet<>();   // procedures not done yet (for rules)
++            Set<Integer> doneIds = new HashSet<>();      // done/running/planned (for "not same day")
++            List<Talon> history;
++            Integer invitedProcedure;                    // blue arrow: must go there first
++        }
++
++        List<Sim> sims = new ArrayList<>();
++        for (Map.Entry<String, List<Talon>> e : byPatient.entrySet()) {
++            List<Talon> talons = e.getValue();
++            boolean present = talons.stream().anyMatch(t -> t.getActivity() == Activity.ACTIVE
++                || t.getActivity() == Activity.INVITED || t.getActivity() == Activity.ON_PROCEDURE);
++            if (!present) continue;
++            Patient patient = patientService.getPatient(e.getKey());
++            if (patient == null) continue;
++
++            Sim s = new Sim();
++            s.patient = patient;
++            s.plan.patientId = patient.getId();
++            s.plan.shortName = shortName(patient.getPerson() == null ? null : patient.getPerson().getFullName());
++            s.plan.business = patient.getStatus() == Status.BUSINESS;
++            s.freeAt = now;
++            s.history = talonRepository.findByPatientIdAndDateGreaterThan(patient.getId(), LocalDate.now().minusDays(60));
++
++            for (Talon t : talons) {
++                Procedure p = procedures.get(procId(t));
++                if (p == null) continue;
++                if (t.getActivity() == Activity.ON_PROCEDURE) {
++                    LocalDateTime end = t.getPlannedEnd() != null ? t.getPlannedEnd()
++                        : (t.getStart() != null ? t.getStart() : now).plusMinutes(p.estimateMinutes(Math.max(t.getZones(), 1)));
++                    if (end.isBefore(now)) end = now.plusMinutes(1);
++                    Step cur = new Step();
++                    cur.procedureId = p.getId(); cur.procedureName = p.getName(); cur.cabinet = p.getCabinet();
++                    cur.start = t.getStart(); cur.end = end;
++                    s.plan.current = cur;
++                    s.freeAt = max(s.freeAt, end);
++                    s.doneIds.add(p.getId());
++                    // the machine he occupies is busy until "end"
++                    List<LocalDateTime> machines = pools.get(poolKey(p));
++                    if (machines != null && !machines.isEmpty()) {
++                        machines.sort(Comparator.naturalOrder());
++                        int idx = 0;
++                        while (idx < machines.size() - 1 && machines.get(idx).isAfter(now)) idx++;
++                        machines.set(idx, max(machines.get(idx), end));
++                    }
++                } else if (t.getActivity() == Activity.EXECUTED) {
++                    s.doneIds.add(p.getId());
++                } else if (t.getActivity() == Activity.ACTIVE || t.getActivity() == Activity.INVITED) {
++                    s.remaining.add(t);
++                    s.pendingIds.add(p.getId());
++                    if (t.getActivity() == Activity.INVITED) s.invitedProcedure = p.getId();
++                } else if (t.getActivity() == Activity.NON_ACTIVE || t.getActivity() == Activity.TEMPORARY_NA) {
++                    // not active yet, but still blocks procedures that must wait for it
++                    s.pendingIds.add(p.getId());
++                }
++            }
++            sims.add(s);
++        }
++
++        // greedy: always serve the patient who is free first (Бізнес first on ties, then waiting longer)
++        Comparator<Sim> order = Comparator
++            .comparing((Sim s) -> s.freeAt)
++            .thenComparing(s -> s.plan.business ? 0 : 1)
++            .thenComparing(s -> s.patient.getLastActivity() == null ? now : s.patient.getLastActivity());
++
++        List<Sim> active = new ArrayList<>(sims);
++        int guard = 0;
++        while (!active.isEmpty() && guard++ < 5000) {
++            active.sort(order);
++            Sim s = active.get(0);
++            Talon best = null; LocalDateTime bestStart = null; int bestScore = Integer.MIN_VALUE;
++            for (Talon t : s.remaining) {
++                Procedure p = procedures.get(procId(t));
++                Card card = p.getCard();
++                // ordering rules in the simulated state
++                boolean waits = card != null && card.getMustBeDoneBefore() != null
++                    && card.getMustBeDoneBefore().stream().anyMatch(id -> id != p.getId() && s.pendingIds.contains(id));
++                boolean sameDay = card != null && card.getNotSameDay() != null
++                    && card.getNotSameDay().stream().anyMatch(s.doneIds::contains);
++                if (waits || sameDay) continue;
++                if (s.invitedProcedure != null && s.invitedProcedure != p.getId()) continue;
++                List<LocalDateTime> machines = pools.get(poolKey(p));
++                if (machines == null || machines.isEmpty()) continue;
++                LocalDateTime machineFree = machines.stream().min(Comparator.naturalOrder()).get();
++                LocalDateTime start = max(s.freeAt, machineFree);
++                // tie-breakers: procedures that unlock others, then procedures with more machines
++                int unlocks = (int) s.remaining.stream().filter(o -> {
++                    Card c = procedures.get(procId(o)).getCard();
++                    return c != null && c.getMustBeDoneBefore() != null && c.getMustBeDoneBefore().contains(p.getId());
++                }).count();
++                int score = unlocks * 10 + machines.size();
++                // earliest start wins; within 2 minutes the higher score wins
++                boolean better;
++                if (best == null) better = true;
++                else if (start.isBefore(bestStart.minusMinutes(2))) better = true;
++                else if (start.isAfter(bestStart.plusMinutes(2))) better = false;
++                else better = score > bestScore || (score == bestScore && start.isBefore(bestStart));
++                if (better) { best = t; bestStart = start; bestScore = score; }
++            }
++            if (best == null) { active.remove(s); continue; }
++
++            Procedure p = procedures.get(procId(best));
++            List<LocalDateTime> machines = pools.get(poolKey(p));
++            machines.sort(Comparator.naturalOrder());
++            int zones = typicalZones(s.history, p.getId());
++            LocalDateTime end = bestStart.plusMinutes(Math.max(p.estimateMinutes(zones), 1));
++            machines.set(0, end);
++
++            Step step = new Step();
++            step.procedureId = p.getId(); step.procedureName = p.getName(); step.cabinet = p.getCabinet();
++            step.start = bestStart; step.end = end;
++            String key = poolKey(p);
++            step.ahead = poolAhead.getOrDefault(key, 0);
++            poolAhead.put(key, step.ahead + 1);
++            step.blockedNow = queueRulesService.getBlocker(best, byPatient.get(s.patient.getId())) != null;
++            s.plan.plan.add(step);
++            if (s.plan.next == null) s.plan.next = step;
++
++            s.freeAt = end;
++            s.remaining.remove(best);
++            s.pendingIds.remove(p.getId());
++            s.doneIds.add(p.getId());
++            s.invitedProcedure = null;
++            if (s.remaining.isEmpty()) active.remove(s);
++        }
++
++        DayPlan day = new DayPlan();
++        day.calculatedAt = now;
++        for (Sim s : sims) {
++            s.plan.finish = s.plan.plan.isEmpty()
++                ? (s.plan.current != null ? s.plan.current.end : null)
++                : s.plan.plan.get(s.plan.plan.size() - 1).end;
++            day.patients.add(s.plan);
++            for (Step st : s.plan.plan) {
++                Map<String, Object> row = new LinkedHashMap<>();
++                row.put("patientId", s.plan.patientId);
++                row.put("shortName", s.plan.shortName);
++                row.put("start", st.start);
++                row.put("business", s.plan.business);
++                row.put("next", st == s.plan.next);
++                day.procedures.computeIfAbsent(st.procedureId, k -> new ArrayList<>()).add(row);
++            }
++        }
++        day.procedures.values().forEach(list ->
++            list.sort(Comparator.comparing(r -> (LocalDateTime) r.get("start"))));
++        return day;
++    }
++}
+diff --git a/src/main/java/com/med/services/TailService.java b/src/main/java/com/med/services/TailService.java
+index 599c9ef9..386a7dae 100755
+--- a/src/main/java/com/med/services/TailService.java
++++ b/src/main/java/com/med/services/TailService.java
+@@ -36,6 +36,12 @@ public class TailService {
+     @Autowired
+     QueueRulesService queueRulesService;
+ 
++    @Autowired
++    DispatcherService dispatcherService;
++
++    @Autowired
++    SettingsService settingsService;
++
+     @PostConstruct
+     void init() {
+         procedureService.getAll().stream().forEach(pr -> semafor.put(pr.getId(), false));
+@@ -115,6 +121,29 @@ public class TailService {
+             ) ).collect(Collectors.toList());
+ 
+         this.setAllSemafors(talonsForToday);
++
++        // automatic dispatcher: patients for whom this procedure is the recommended next one go first
++        // (in planned order); on procedure and manually invited (blue arrow) patients always stay on top
++        if (settingsService.get().isAutoDispatchOn()) {
++            DispatcherService.DayPlan plan = dispatcherService.planTodayCached();
++            java.util.Map<String, DispatcherService.Step> next = new java.util.HashMap<>();
++            plan.patients.forEach(p -> { if (p.next != null) next.put(p.patientId, p.next); });
++            tails.forEach(tail -> {
++                List<Patient> sorted = new java.util.ArrayList<>(tail.getPatients());
++                sorted.sort(Comparator
++                    .comparing((Patient p) -> -p.getActivityLevel())   // ON_PROCEDURE, INVITED, ACTIVE
++                    .thenComparing(p -> {
++                        DispatcherService.Step s = next.get(p.getId());
++                        return (s != null && s.procedureId == tail.getProcedureId()) ? 0 : 1;
++                    })
++                    .thenComparing(p -> {
++                        DispatcherService.Step s = next.get(p.getId());
++                        return (s != null && s.procedureId == tail.getProcedureId())
++                            ? s.start : java.time.LocalDateTime.MAX;
++                    }));
++                tail.setPatients(sorted);
++            });
++        }
+         
+         ///////////////////// extract ON_PROCEDURE patients from another tails
+         List<Talon> talonsOnProcedure = talonsForToday.stream()
+diff --git a/src/main/java/com/med/services/TalonService.java b/src/main/java/com/med/services/TalonService.java
+index 015034f2..164bad70 100755
+--- a/src/main/java/com/med/services/TalonService.java
++++ b/src/main/java/com/med/services/TalonService.java
+@@ -31,6 +31,13 @@ public class TalonService {
+     @Autowired
+     TalonRepository repository;
+ 
++
++    @Autowired
++    QueueRulesService queueRulesService;
++
++    @Autowired
++    DispatcherService dispatcherService;
++
+     @Autowired
+     PatientService patientService;
+ 
+@@ -149,6 +156,7 @@ public class TalonService {
+     }
+ 
+     public Talon setActivity(String talonId, Activity activity) {
++        dispatcherService.invalidate();
+         List<Activity> activities = new ArrayList<>(
+             Arrays.asList(
+                 Activity.EXECUTED,
+@@ -190,6 +198,7 @@ public class TalonService {
+     }
+ 
+     public void setAllActivity(String patientId, Activity activity) {
++        dispatcherService.invalidate();
+ 
+     	List<Talon> talons = repository.findByDateAndPatientId(LocalDate.now(), patientId);
+     	Patient patient = patientService.getPatient(patientId);
+@@ -255,8 +264,15 @@ public class TalonService {
+     }
+ 
+     public Talon setOutOfTurn(String talonId, boolean out) {
++        dispatcherService.invalidate();
+         Talon talon = this.getTalon(talonId);
+         if (talon.getActivity().equals(Activity.ON_PROCEDURE)) return null;
++        // ordering rules: do not push a patient to a procedure he is not allowed to start yet
++        if (out) {
++            String blocker = queueRulesService.getBlocker(talon,
++                repository.findByDateAndPatientId(talon.getDate(), talon.getPatientId()));
++            if (blocker != null) throw new IllegalStateException("Процедура чекає: " + blocker);
++        }
+         talon.setActivity(out ? Activity.INVITED : Activity.ACTIVE);
+         return repository.save(talon);
+     }
+diff --git a/src/main/java/com/med/services/WorkPlaceService.java b/src/main/java/com/med/services/WorkPlaceService.java
+index e6f97126..cf81465d 100755
+--- a/src/main/java/com/med/services/WorkPlaceService.java
++++ b/src/main/java/com/med/services/WorkPlaceService.java
+@@ -58,6 +58,9 @@ public class WorkPlaceService {
+     @Autowired
+     QueueRulesService queueRulesService;
+ 
++    @Autowired
++    DispatcherService dispatcherService;
++
+     public Talon start(String talonId, int doctorId) {
+         return start(talonId, doctorId, null);
+     }
+@@ -93,6 +96,7 @@ public class WorkPlaceService {
+         talon.setDoctor(doctor);
+         talon.setZones(zoned ? zones : 1);
+         talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
++        dispatcherService.invalidate();
+ 
+         talon.setDesc(doctor.getFullName() + ", "
+     		+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
+@@ -106,6 +110,7 @@ public class WorkPlaceService {
+ 
+     ////////////////////////////////// EXECUTE //////////////////////////
+     public void execute(String talonId, int zones, int doctorId, ArrayList<ArrayList<Object>> picture) {
++        dispatcherService.invalidate();
+ 
+         Talon talon = talonService.getTalon(talonId);
+         if (talon == null || talon.getActivity().equals(Activity.EXECUTED)) return;
+-- 
+2.56.0.windows.4
+

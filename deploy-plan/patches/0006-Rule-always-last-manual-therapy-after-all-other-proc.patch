@@ -1,0 +1,120 @@
+From 4fb735ece55a3b2dbdd7aa49b026d78240f37e95 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=D0=9C=D0=B5=D0=B4=D0=BD=D0=B5=D0=B0=D0=BD?=
+ <callcenter-mednean@users.noreply.github.com>
+Date: Fri, 20 Nov 2026 11:33:21 +0200
+Subject: [PATCH 6/6] Rule "always last": manual therapy after all other
+ procedures of the day
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+New card flag alwaysLast: the procedure waits ("чекає: усі інші
+процедури") while any other procedure of the patient is pending today;
+it can not be started or pushed by the blue arrow before that, and the
+dispatcher plans it at the end. Set for Мануальна терапія. On the day
+the course is created the manual talon is still removed (done by the
+head doctor during the consultation), as before.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ front/src/app/_models/procedure.ts                |  1 +
+ front/src/app/procedure/form.component.html       |  5 +++++
+ src/main/java/com/med/model/Card.java             | 15 +++++++++++++++
+ .../java/com/med/services/DispatcherService.java  |  7 ++++++-
+ .../java/com/med/services/QueueRulesService.java  |  8 ++++++++
+ 5 files changed, 35 insertions(+), 1 deletion(-)
+
+diff --git a/front/src/app/_models/procedure.ts b/front/src/app/_models/procedure.ts
+index 6608a470..ae7c7406 100755
+--- a/front/src/app/_models/procedure.ts
++++ b/front/src/app/_models/procedure.ts
+@@ -35,4 +35,5 @@ export class Card {
+     activateAfter: number[]  = new Array();
+     mustBeDoneBefore: number[]  = new Array();
+     notSameDay: number[]  = new Array();
++    alwaysLast = false;
+ }
+diff --git a/front/src/app/procedure/form.component.html b/front/src/app/procedure/form.component.html
+index 61cdb7f7..60071cbe 100755
+--- a/front/src/app/procedure/form.component.html
++++ b/front/src/app/procedure/form.component.html
+@@ -123,6 +123,11 @@
+                         <label class="form-check-label">Процедура робиться в будь-якому
+                             порядку</label>
+                     </div>
++                    <div class="form-group form-check">
++                        <input type="checkbox" class="form-check-input" name="alwaysLast"
++                            [(ngModel)]="model.card.alwaysLast" />
++                        <label class="form-check-label">Завжди остання (після всіх інших процедур дня)</label>
++                    </div>
+                     <div class="card mb-2">
+                         <div class="card-header">
+                             <h4>Процедури, що підлягають скасуванню після цієї процедури</h4>
+diff --git a/src/main/java/com/med/model/Card.java b/src/main/java/com/med/model/Card.java
+index b17e9625..b3e8858f 100755
+--- a/src/main/java/com/med/model/Card.java
++++ b/src/main/java/com/med/model/Card.java
+@@ -23,8 +23,23 @@ public class Card {
+     private List<Integer> notSameDay;       // these procedures can not be done on the same day
+                                             // i.e. electrotherapy and high-induction magnet
+ 
++    private Boolean alwaysLast;             // done after all other procedures of the day
++                                            // i.e. manual therapy at the end of each treatment day
++
+     public Card() {}
+ 
++    public Boolean getAlwaysLast() {
++        return alwaysLast;
++    }
++
++    public void setAlwaysLast(Boolean alwaysLast) {
++        this.alwaysLast = alwaysLast;
++    }
++
++    public boolean isLast() {
++        return Boolean.TRUE.equals(alwaysLast);
++    }
++
+     public List<Integer> getNotSameDay() {
+         return notSameDay;
+     }
+diff --git a/src/main/java/com/med/services/DispatcherService.java b/src/main/java/com/med/services/DispatcherService.java
+index 94b98241..0663c1ac 100644
+--- a/src/main/java/com/med/services/DispatcherService.java
++++ b/src/main/java/com/med/services/DispatcherService.java
+@@ -237,7 +237,12 @@ public class DispatcherService {
+                     && card.getMustBeDoneBefore().stream().anyMatch(id -> id != p.getId() && s.pendingIds.contains(id));
+                 boolean sameDay = card != null && card.getNotSameDay() != null
+                     && card.getNotSameDay().stream().anyMatch(s.doneIds::contains);
+-                if (waits || sameDay) continue;
++                // "always last": only when nothing else is pending
++                boolean notLastYet = card != null && card.isLast() && s.pendingIds.stream().anyMatch(id -> {
++                    Procedure op = procedures.get(id);
++                    return id != p.getId() && (op == null || op.getCard() == null || !op.getCard().isLast());
++                });
++                if (waits || sameDay || notLastYet) continue;
+                 if (s.invitedProcedure != null && s.invitedProcedure != p.getId()) continue;
+                 List<LocalDateTime> machines = pools.get(poolKey(p));
+                 if (machines == null || machines.isEmpty()) continue;
+diff --git a/src/main/java/com/med/services/QueueRulesService.java b/src/main/java/com/med/services/QueueRulesService.java
+index 5926fc12..e8cdc1e5 100644
+--- a/src/main/java/com/med/services/QueueRulesService.java
++++ b/src/main/java/com/med/services/QueueRulesService.java
+@@ -68,6 +68,14 @@ public class QueueRulesService {
+     public String getBlocker(Talon talon, List<Talon> dayTalons) {
+         Card card = card(procId(talon));
+         if (card == null) return null;
++        // "always last": waits while any other (not "last") procedure of the day is pending
++        if (card.isLast()) {
++            for (Talon other : dayTalons) {
++                if (other.getId() != null && other.getId().equals(talon.getId())) continue;
++                Card oc = card(procId(other));
++                if (pending(other) && (oc == null || !oc.isLast())) return "усі інші процедури";
++            }
++        }
+         for (Talon other : dayTalons) {
+             if (other.getId() != null && other.getId().equals(talon.getId())) continue;
+             int otherId = procId(other);
+-- 
+2.56.0.windows.4
+

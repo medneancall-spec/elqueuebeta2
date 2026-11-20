@@ -1,0 +1,972 @@
+From 37ebdbc73f0ecf71bbc0df08bb7d934254b7a2f0 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=D0=9C=D0=B5=D0=B4=D0=BD=D0=B5=D0=B0=D0=BD?=
+ <callcenter-mednean@users.noreply.github.com>
+Date: Fri, 20 Nov 2026 10:36:17 +0200
+Subject: [PATCH 3/6] Queue rules: procedure ordering, shared equipment,
+ priority, slot load
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Ordering rules (procedure card, enforced by QueueRulesService):
+- mustBeDoneBefore: a procedure waits while one of these procedures is
+  still pending for the patient today (cryo -> shock-wave; passive
+  kinesio, manual, Redcord, vibro after shock-wave; Triton after
+  Redcord/vibro). Blocked talons are hidden from procedure queues,
+  can not be started, and the patient queue shows "чекає: ...".
+- notSameDay (new): procedures never on the same day (electro / magnet);
+  course generation alternates them, queues block the second one.
+- card.days: minimal interval in days (cryo + shock-wave every 3 days).
+
+Capacity: shared equipment groups (hip/knee mechanotherapy share two
+machines), capacity reduced by a linked procedure (ultrasound next to
+electro units), machines limited in zones (2-channel electro unit:
+409 with a readable message when no machine is free for more zones).
+Vacancy is recalculated before building queues and used on the doctor
+page. Priority in queues: "Бізнес" first, other statuses equal.
+
+Booking: slots 08:00-15:00, default from 09:00, each slot shows how
+many patients are booked and a non-blocking warning from 13 per slot.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ front/src/app/_helpers/appointed-time.ts      |  71 +++++++
+ front/src/app/_helpers/index.ts               |   1 +
+ front/src/app/_models/procedure.ts            |   6 +
+ .../app/_services/workplace/common.service.ts |   2 +
+ ...gn-procedures-on-date.modal.component.html |  24 +--
+ ...sign-procedures-on-date.modal.component.ts |  19 +-
+ .../create-patient.modal.component.html       |  24 +--
+ .../patient/create-patient.modal.component.ts |  19 +-
+ .../app/patients-queue/list.component.html    |   1 +
+ front/src/app/procedure/form.component.html   |  48 ++++-
+ front/src/app/procedure/form.component.ts     |   7 +
+ .../workplace/CommonController.java           |  11 +-
+ src/main/java/com/med/model/Card.java         |  11 +
+ src/main/java/com/med/model/Procedure.java    |  18 ++
+ src/main/java/com/med/model/Talon.java        |  11 +
+ .../java/com/med/services/PatientService.java |   6 +
+ .../com/med/services/QueueRulesService.java   | 192 ++++++++++++++++++
+ .../java/com/med/services/TailService.java    |  25 ++-
+ .../java/com/med/services/TherapyService.java |   9 +-
+ .../com/med/services/WorkPlaceService.java    |  14 +-
+ 20 files changed, 465 insertions(+), 54 deletions(-)
+ create mode 100644 front/src/app/_helpers/appointed-time.ts
+ create mode 100644 src/main/java/com/med/services/QueueRulesService.java
+
+diff --git a/front/src/app/_helpers/appointed-time.ts b/front/src/app/_helpers/appointed-time.ts
+new file mode 100644
+index 00000000..1de1722e
+--- /dev/null
++++ b/front/src/app/_helpers/appointed-time.ts
+@@ -0,0 +1,71 @@
++// Appointment time ("appointed") helpers.
++//
++// The live system stores the time as HHMM (e.g. 830 = 08:30, 1500 = 15:00).
++// Very old records store a whole hour (0..23): they are read as HH00.
++
++export const APPOINTED_FIRST_SLOT = 800;     // 08:00 (only in special cases)
++export const APPOINTED_LAST_SLOT = 1500;     // 15:00 - last booking
++export const APPOINTED_DEFAULT_FIRST = 900;  // 09:00 - usual start of the day
++export const APPOINTED_SLOT_LIMIT = 13;      // ~25-27 patients per hour; more means long queues
++
++export interface AppointedSlot {
++    value: number;
++    label: string;
++}
++
++/** Normalizes a stored "appointed" value to HHMM. */
++export function appointedToHHMM(value: number): number {
++    if (value === null || value === undefined) return null;
++    return value < 24 ? value * 100 : value;
++}
++
++/** Formats a stored "appointed" value as HH:MM. */
++export function formatAppointed(value: number): string {
++    const v = appointedToHHMM(value);
++    if (v === null) return '';
++    const h = Math.floor(v / 100), m = v % 100;
++    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
++}
++
++/** All selectable slots: 08:00, 08:30, ... 15:00. */
++export const APPOINTED_SLOTS: AppointedSlot[] = (() => {
++    const slots: AppointedSlot[] = [];
++    for (let h = 8; h <= 15; h++) {
++        for (const m of [0, 30]) {
++            const v = h * 100 + m;
++            if (v >= APPOINTED_FIRST_SLOT && v <= APPOINTED_LAST_SLOT) slots.push({ value: v, label: formatAppointed(v) });
++        }
++    }
++    return slots;
++})();
++
++/** Current time rounded down to a half hour (HHMM), clamped to 09:00..15:00. */
++export function currentAppointedSlot(): number {
++    const now = new Date();
++    const v = now.getHours() * 100 + (now.getMinutes() < 30 ? 0 : 30);
++    return Math.min(Math.max(v, APPOINTED_DEFAULT_FIRST), APPOINTED_LAST_SLOT);
++}
++
++/** Number of patients booked per slot (HHMM) from the queue list for a date. */
++export function countBySlot(patients: any[]): { [slot: number]: number } {
++    const counts = {};
++    (patients || []).forEach(p => {
++        const v = appointedToHHMM(p.appointed);
++        if (!v) return;
++        counts[v] = (counts[v] || 0) + 1;
++    });
++    return counts;
++}
++
++/** Slot label with the number of booked patients, e.g. "12:30 (14 зап.)". */
++export function slotLabel(slot: AppointedSlot, counts: { [slot: number]: number }): string {
++    const n = counts && counts[slot.value] ? counts[slot.value] : 0;
++    return n > 0 ? slot.label + ' (' + n + ' зап.)' : slot.label;
++}
++
++/** "2026-11-20T14:20:00" -> "14:20" (server LocalDateTime). */
++export function hhmm(value: string): string {
++    if (!value) return '';
++    const t = ('' + value).split('T')[1] || '';
++    return t.substring(0, 5);
++}
+diff --git a/front/src/app/_helpers/index.ts b/front/src/app/_helpers/index.ts
+index dcde208f..140f7d54 100755
+--- a/front/src/app/_helpers/index.ts
++++ b/front/src/app/_helpers/index.ts
+@@ -1,3 +1,4 @@
+ ﻿export * from './jwt.interceptor';
+ export * from './ngx-masonry-options.interface';
+ export * from './loader.component';
++export * from './appointed-time';
+diff --git a/front/src/app/_models/procedure.ts b/front/src/app/_models/procedure.ts
+index 6f6ab660..6608a470 100755
+--- a/front/src/app/_models/procedure.ts
++++ b/front/src/app/_models/procedure.ts
+@@ -10,6 +10,11 @@ export class Procedure {
+     minutesPerZone = 0;
+     duration = 0;
+     prepTime = 0;
++    equipmentGroup = '';
++    capacityLinkProcedureId = 0;
++    capacityLinkThreshold = 0;
++    smallUnits = 0;
++    smallUnitMaxZones = 0;
+     FOREIGN: number;
+     VIP: number;
+     BUSINESS: number;
+@@ -29,4 +34,5 @@ export class Card {
+     closeAfter: number[]  = new Array();
+     activateAfter: number[]  = new Array();
+     mustBeDoneBefore: number[]  = new Array();
++    notSameDay: number[]  = new Array();
+ }
+diff --git a/front/src/app/_services/workplace/common.service.ts b/front/src/app/_services/workplace/common.service.ts
+index 29d448bf..953a03de 100755
+--- a/front/src/app/_services/workplace/common.service.ts
++++ b/front/src/app/_services/workplace/common.service.ts
+@@ -52,6 +52,8 @@ export class WorkplaceCommonService {
+     // Implement a method to handle errors if any
+     private handleError(err: HttpErrorResponse | any) {
+         console.error('An error occurred', err);
++        // show the server's own text (e.g. ordering / capacity rules) when there is one
++        if (err && typeof err.error === 'string' && err.error.length < 300) return Observable.throw(err.error);
+         return Observable.throw(err.message || err);
+     }
+ }
+diff --git a/front/src/app/patient/assign-procedures-on-date.modal.component.html b/front/src/app/patient/assign-procedures-on-date.modal.component.html
+index 52ec9163..b4ae8088 100755
+--- a/front/src/app/patient/assign-procedures-on-date.modal.component.html
++++ b/front/src/app/patient/assign-procedures-on-date.modal.component.html
+@@ -7,7 +7,7 @@
+                         <div class="input-group-text">Дата</div>
+                     </div>
+                     <input type="date" class="form-control" name="date" [(ngModel)]="data.date" #date="ngModel"
+-                    required />
++                    required (change)="loadSlotCounts()" />
+                 </div>
+                 <div *ngIf="f.submitted && !date.valid" class="help-block text-danger">Поле обов`язкове</div>
+             </div>
+@@ -17,27 +17,15 @@
+                         <div class="input-group-text">Час</div>
+                         <select class="form-control" name="appointed" [(ngModel)]="data.appointed"
+                             #appointed="ngModel" required>
+-                          <option [ngValue]="800">08:00</option>
+-                          <option [ngValue]="830">08:30</option>
+-                          <option [ngValue]="900">09:00</option>
+-                          <option [ngValue]="930">09:30</option>
+-                          <option [ngValue]="1000">10:00</option>
+-                          <option [ngValue]="1030">10:30</option>
+-                          <option [ngValue]="1100">11:00</option>
+-                          <option [ngValue]="1130">11:30</option>
+-                          <option [ngValue]="1200">12:00</option>
+-                          <option [ngValue]="1230">12:30</option>
+-                          <option [ngValue]="1300">13:00</option>
+-                          <option [ngValue]="1330">13:30</option>
+-                          <option [ngValue]="1400">14:00</option>
+-                          <option [ngValue]="1430">14:30</option>
+-                          <option [ngValue]="1500">15:00</option>
+-                          <option [ngValue]="1530">15:30</option>
+-                          <option [ngValue]="1600">16:00</option>
++                            <option *ngFor="let slot of appointedSlots" [ngValue]="slot.value">{{slotLabel(slot, slotCounts)}}</option>
+                         </select>
+                     </div>
+                 </div>
+             </div>
++            <div class="col-12 mt-1 text-warning" *ngIf="(slotCounts[data.appointed] || 0) >= slotLimit">
++                <i class="fa fa-exclamation-triangle"></i> На цей час уже записано {{slotCounts[data.appointed]}} пацієнтів
++                (рекомендовано не більше {{slotLimit}} на півгодини). Краще обрати інший час.
++            </div>
+             <div *ngIf="f.submitted && !appointed.valid" class="help-block text-danger">Поле обов`язкове</div>
+         </div>
+     </div>
+diff --git a/front/src/app/patient/assign-procedures-on-date.modal.component.ts b/front/src/app/patient/assign-procedures-on-date.modal.component.ts
+index 460bbdf0..755c1f6f 100755
+--- a/front/src/app/patient/assign-procedures-on-date.modal.component.ts
++++ b/front/src/app/patient/assign-procedures-on-date.modal.component.ts
+@@ -1,7 +1,8 @@
+ import { Component, ComponentRef, ViewChild } from '@angular/core';
+ import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
+ 
+-import { PatientService, AlertService } from '../_services/index';
++import { PatientService, AlertService, PatientsQueueService } from '../_services/index';
++import { APPOINTED_SLOTS, APPOINTED_SLOT_LIMIT, countBySlot, slotLabel } from '../_helpers/index';
+ 
+ @Component({
+     templateUrl: './assign-procedures-on-date.modal.component.html',
+@@ -9,11 +10,16 @@ import { PatientService, AlertService } from '../_services/index';
+ export class PatientAssignProceduresOnDateModalComponent implements IModalDialog {
+ 
+     data: any;
++    appointedSlots = APPOINTED_SLOTS;
++    slotCounts: { [slot: number]: number } = {};
++    slotLimit = APPOINTED_SLOT_LIMIT;
++    slotLabel = slotLabel;
+ 
+     @ViewChild('f') myForm;
+     constructor(
+         private alertService: AlertService,
+-        private patientService: PatientService
++        private patientService: PatientService,
++        private queueService: PatientsQueueService
+     ) { }
+ 
+     dialogInit(_reference: ComponentRef<IModalDialog>, options: Partial<IModalDialogOptions<any>>) {
+@@ -27,6 +33,15 @@ export class PatientAssignProceduresOnDateModalComponent implements IModalDialog
+         this.data.date = (new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000 + 24 * 60 * 60 * 1000)
+             ).toISOString().slice(0, -14);
+         this.data.appointed = 0;
++        this.loadSlotCounts();
++    }
++
++    // how many patients are already booked per slot for the chosen date (non-blocking warning)
++    loadSlotCounts() {
++        if (!this.data || !this.data.date) { this.slotCounts = {}; return; }
++        this.queueService.getAll(this.data.date).subscribe(
++            list => { this.slotCounts = countBySlot(list); },
++            () => { this.slotCounts = {}; });
+     }
+ 
+     submit(f, options) {
+diff --git a/front/src/app/patient/create-patient.modal.component.html b/front/src/app/patient/create-patient.modal.component.html
+index 453088d1..a0efd869 100755
+--- a/front/src/app/patient/create-patient.modal.component.html
++++ b/front/src/app/patient/create-patient.modal.component.html
+@@ -125,7 +125,7 @@
+                         <div class="input-group-text">Дата</div>
+                     </div>
+                     <input type="date" class="form-control" name="date" [(ngModel)]="data.date"
+-                        #date="ngModel" />
++                        #date="ngModel" (change)="loadSlotCounts()" />
+                 </div>
+             </div>
+             <div class="col-auto ml-2">
+@@ -134,27 +134,15 @@
+                         <div class="input-group-text">Час</div>
+                         <select class="form-control" name="appointed" [(ngModel)]="data.appointed"
+                             #appointed="ngModel">
+-                          <option [ngValue]="800">08:00</option>
+-                          <option [ngValue]="830">08:30</option>
+-                          <option [ngValue]="900">09:00</option>
+-                          <option [ngValue]="930">09:30</option>
+-                          <option [ngValue]="1000">10:00</option>
+-                          <option [ngValue]="1030">10:30</option>
+-                          <option [ngValue]="1100">11:00</option>
+-                          <option [ngValue]="1130">11:30</option>
+-                          <option [ngValue]="1200">12:00</option>
+-                          <option [ngValue]="1230">12:30</option>
+-                          <option [ngValue]="1300">13:00</option>
+-                          <option [ngValue]="1330">13:30</option>
+-                          <option [ngValue]="1400">14:00</option>
+-                          <option [ngValue]="1430">14:30</option>
+-                          <option [ngValue]="1500">15:00</option>
+-                          <option [ngValue]="1530">15:30</option>
+-                          <option [ngValue]="1600">16:00</option>
++                            <option *ngFor="let slot of appointedSlots" [ngValue]="slot.value">{{slotLabel(slot, slotCounts)}}</option>
+                         </select>
+                     </div>
+                 </div>
+             </div>
++            <div class="col-12 mt-1 text-warning" *ngIf="(slotCounts[data.appointed] || 0) >= slotLimit">
++                <i class="fa fa-exclamation-triangle"></i> На цей час уже записано {{slotCounts[data.appointed]}} пацієнтів
++                (рекомендовано не більше {{slotLimit}} на півгодини). Краще обрати інший час.
++            </div>
+         </div>
+         <div class="input-group mt-2">
+             <div class="input-group-prepend">
+diff --git a/front/src/app/patient/create-patient.modal.component.ts b/front/src/app/patient/create-patient.modal.component.ts
+index 73aebc1b..cda7b4c6 100755
+--- a/front/src/app/patient/create-patient.modal.component.ts
++++ b/front/src/app/patient/create-patient.modal.component.ts
+@@ -2,8 +2,9 @@
+ import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
+ import { Subscription } from 'rxjs/Subscription';
+ 
+-import { ProcedureService, PatientService, AlertService } from '../_services/index';
++import { ProcedureService, PatientService, AlertService, PatientsQueueService } from '../_services/index';
+ import { Patient } from '../_models/index';
++import { APPOINTED_SLOTS, APPOINTED_SLOT_LIMIT, countBySlot, slotLabel } from '../_helpers/index';
+ 
+ @Component({
+     templateUrl: './create-patient.modal.component.html'
+@@ -21,12 +22,17 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
+     creating = false;
+     search = '';
+     patientId: string = null;
++    appointedSlots = APPOINTED_SLOTS;
++    slotCounts: { [slot: number]: number } = {};
++    slotLimit = APPOINTED_SLOT_LIMIT;
++    slotLabel = slotLabel;
+ 
+     @ViewChild('f') myForm;
+     constructor(
+         private patientService: PatientService,
+         private procedureService: ProcedureService,
+-        private alertService: AlertService
++        private alertService: AlertService,
++        private queueService: PatientsQueueService
+     ) { }
+ 
+     dialogInit(_reference: ComponentRef<IModalDialog>, options: Partial<IModalDialogOptions<any>>) {
+@@ -38,6 +44,7 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
+             const hours = new Date().getHours();
+             this.data.appointed = hours * 100;
+             this.data.activate = true;
++            this.loadSlotCounts();
+         });
+ 
+         options.actionButtons = [{
+@@ -54,6 +61,14 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
+         if (this.subProcedures) this.subProcedures.unsubscribe();
+     }
+ 
++    // how many patients are already booked per slot for the chosen date (non-blocking warning)
++    loadSlotCounts() {
++        if (!this.data || !this.data.date) { this.slotCounts = {}; return; }
++        this.queueService.getAll(this.data.date).subscribe(
++            list => { this.slotCounts = countBySlot(list); },
++            () => { this.slotCounts = {}; });
++    }
++
+     clearProcedure() {
+         if (!this.addProcedure) {
+             this.data.procedureId = null;
+diff --git a/front/src/app/patients-queue/list.component.html b/front/src/app/patients-queue/list.component.html
+index 5590af31..424a3cdf 100755
+--- a/front/src/app/patients-queue/list.component.html
++++ b/front/src/app/patients-queue/list.component.html
+@@ -160,6 +160,7 @@
+                                         <span [ngClass]="{'fa fa-arrow-circle-up': talon.outOfTurn }"
+                                             class="btn btn-{{Activity[talon.activity].cssClass}}">
+                                             {{talon.procedure.name}} </span> <span>{{getTalonInfo(talon)}}</span>
++                                            <span *ngIf="talon.waitingFor" class="badge badge-warning ml-1">чекає: {{talon.waitingFor}}</span>
+                                     </p>
+                                 </div>
+                                 <div class="col-auto" *ngIf="['EXECUTED', 'CANCELED'].indexOf(talon.activity) < 0
+diff --git a/front/src/app/procedure/form.component.html b/front/src/app/procedure/form.component.html
+index a09be109..61cdb7f7 100755
+--- a/front/src/app/procedure/form.component.html
++++ b/front/src/app/procedure/form.component.html
+@@ -66,6 +66,37 @@
+                         [(ngModel)]="model.prepTime" #prepTime="ngModel" />
+                 </div>
+             </div>
++            <label>Обладнання (для розрахунку черги):</label>
++            <div class="row form-group">
++                <div class="col-md-6">
++                    <label for="equipmentGroup">Спільне обладнання (однакова назва групи = спільні апарати)</label>
++                    <input type="text" class="form-control" name="equipmentGroup" [(ngModel)]="model.equipmentGroup"
++                        placeholder="напр. механотерапія-кульш-колін" />
++                </div>
++            </div>
++            <div class="row form-group">
++                <div class="col-md-6">
++                    <label for="capacityLinkProcedureId">Мінус 1 місце, коли на процедурі…</label>
++                    <select class="form-control" name="capacityLinkProcedureId" [(ngModel)]="model.capacityLinkProcedureId">
++                        <option [ngValue]="0">— ні —</option>
++                        <option *ngFor="let p of mustBeDoneBefore" [ngValue]="+p.value.replace('pm', '')">{{p.name}}</option>
++                    </select>
++                </div>
++                <div class="col-md-6">
++                    <label for="capacityLinkThreshold">…зайнято щонайменше (пацієнтів)</label>
++                    <input type="number" min="0" class="form-control" name="capacityLinkThreshold" [(ngModel)]="model.capacityLinkThreshold" />
++                </div>
++            </div>
++            <div class="row form-group">
++                <div class="col-md-6">
++                    <label for="smallUnits">З них апаратів з обмеженням зон</label>
++                    <input type="number" min="0" class="form-control" name="smallUnits" [(ngModel)]="model.smallUnits" />
++                </div>
++                <div class="col-md-6">
++                    <label for="smallUnitMaxZones">Максимум зон на такому апараті</label>
++                    <input type="number" min="0" class="form-control" name="smallUnitMaxZones" [(ngModel)]="model.smallUnitMaxZones" />
++                </div>
++            </div>
+             <label>Ціни для статуса:</label>
+             <div class="row form-group" *ngFor="let status of Statuses">
+                 <div class="col-md-3">
+@@ -82,7 +113,7 @@
+                 </div>
+                 <div class="card-body">
+                     <div class="form-group">
+-                        <label for="number">Інтервал виконання процедури (днів)</label>
++                        <label for="number">Інтервал виконання процедури (днів): не частіше ніж раз на N днів</label>
+                         <input type="number" class="form-control" name="days"
+                             [(ngModel)]="model.card.days" #days="ngModel" />
+                     </div>
+@@ -123,6 +154,7 @@
+                     <div class="card mb-2">
+                         <div class="card-header">
+                             <h4>Процедури, що мають проводитися до цієї процедури</h4>
++                            <small class="text-muted">Якщо пацієнт має сьогодні одну з цих процедур, ця процедура чекає, доки та не буде завершена</small>
+                         </div>
+                         <div class="card-body">
+                             <div class="form-group">
+@@ -134,6 +166,20 @@
+                             </div>
+                         </div>
+                     </div>
++                    <div class="card mb-2">
++                        <div class="card-header">
++                            <h4>Процедури, які не можна проводити в один день з цією</h4>
++                        </div>
++                        <div class="card-body">
++                            <div class="form-group">
++                                <div class="form-check" *ngFor="let pn of notSameDay">
++                                    <input type="checkbox" class="form-check-input"
++                                        [name]="pn.value" [(ngModel)]="pn.checked" />
++                                    <label class="form-check-label">{{pn.name}}</label>
++                                </div>
++                            </div>
++                        </div>
++                    </div>
+                 </div>
+             </div>
+             <div class="form-group">
+diff --git a/front/src/app/procedure/form.component.ts b/front/src/app/procedure/form.component.ts
+index 00dae9fa..c5c846c7 100755
+--- a/front/src/app/procedure/form.component.ts
++++ b/front/src/app/procedure/form.component.ts
+@@ -18,6 +18,7 @@ export class ProcedureFormComponent implements OnInit, OnDestroy {
+     closeAfter: any[];
+     activateAfter: any[];
+     mustBeDoneBefore: any[];
++    notSameDay: any[];
+     Status = Status;
+     Statuses = Object.keys(Status);
+     ProcedureType = ProcedureType;
+@@ -47,6 +48,7 @@ export class ProcedureFormComponent implements OnInit, OnDestroy {
+                 this.closeAfter         = data.map(x => ({ name: x.name, value: x.id + 'pc', checked: false }) );
+                 this.activateAfter      = data.map(x => ({ name: x.name, value: x.id + 'pa', checked: false }) );
+                 this.mustBeDoneBefore   = data.map(x => ({ name: x.name, value: x.id + 'pm', checked: false }) );
++                this.notSameDay         = data.map(x => ({ name: x.name, value: x.id + 'pn', checked: false }) );
+                 const id = parseInt(this.route.snapshot.paramMap.get('id'));
+                 if (id > 0) this.load(+id);
+             },
+@@ -69,6 +71,10 @@ export class ProcedureFormComponent implements OnInit, OnDestroy {
+             const p = this.mustBeDoneBefore.find(x => x.value === id + 'pm');
+             if (p) p.checked = true;
+         });
++        (this.model.card.notSameDay || []).forEach(id => {
++            const p = this.notSameDay.find(x => x.value === id + 'pn');
++            if (p) p.checked = true;
++        });
+     }
+ 
+     load(id: number) {
+@@ -91,6 +97,7 @@ export class ProcedureFormComponent implements OnInit, OnDestroy {
+         this.model.card.closeAfter = this.closeAfter.filter(x => x.checked).map(x => parseInt(x.value));
+         this.model.card.activateAfter = this.activateAfter.filter(x => x.checked).map(x => parseInt(x.value));
+         this.model.card.mustBeDoneBefore = this.mustBeDoneBefore.filter(x => x.checked).map(x => parseInt(x.value));
++        this.model.card.notSameDay = this.notSameDay.filter(x => x.checked).map(x => parseInt(x.value));
+         this.service.save(this.model).subscribe(
+             () => {
+                 this.alertService.success('Процедуру збережено.', true);
+diff --git a/src/main/java/com/med/controller/workplace/CommonController.java b/src/main/java/com/med/controller/workplace/CommonController.java
+index d5c45e94..99eefb6e 100755
+--- a/src/main/java/com/med/controller/workplace/CommonController.java
++++ b/src/main/java/com/med/controller/workplace/CommonController.java
+@@ -97,7 +97,14 @@ public class CommonController {
+     }
+     
+     @GetMapping("/addzone/{talonId}")
+-    public Talon addZone(@PathVariable(value = "talonId") String talonId) {
+-    	return  workPlaceService.addZone(talonId);
++    public org.springframework.http.ResponseEntity<?> addZone(@PathVariable(value = "talonId") String talonId) {
++    	try {
++    		return org.springframework.http.ResponseEntity.ok(workPlaceService.addZone(talonId));
++    	} catch (IllegalStateException e) {
++    		// capacity rule (e.g. 2-channel electrotherapy unit), shown to the doctor as is
++    		return org.springframework.http.ResponseEntity.status(409)
++    			.contentType(new org.springframework.http.MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8))
++    			.body(e.getMessage());
++    	}
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/med/model/Card.java b/src/main/java/com/med/model/Card.java
+index 26c65779..b17e9625 100755
+--- a/src/main/java/com/med/model/Card.java
++++ b/src/main/java/com/med/model/Card.java
+@@ -20,8 +20,19 @@ public class Card {
+                                           // i.e massage after water-pulling. Because of gell.
+     private List<Integer> mustBeDoneBefore; //  // these procedures must be done BEFORE this procedure
+ 
++    private List<Integer> notSameDay;       // these procedures can not be done on the same day
++                                            // i.e. electrotherapy and high-induction magnet
++
+     public Card() {}
+ 
++    public List<Integer> getNotSameDay() {
++        return notSameDay;
++    }
++
++    public void setNotSameDay(List<Integer> notSameDay) {
++        this.notSameDay = notSameDay;
++    }
++
+     public List<Integer> getMustBeDoneBefore() {
+         return mustBeDoneBefore;
+     }
+diff --git a/src/main/java/com/med/model/Procedure.java b/src/main/java/com/med/model/Procedure.java
+index b95febd9..8127d724 100755
+--- a/src/main/java/com/med/model/Procedure.java
++++ b/src/main/java/com/med/model/Procedure.java
+@@ -34,9 +34,27 @@ public class Procedure {
+     private int minutesPerZone;  // for zoned procedures: time of one zone
+     private int duration;        // for non-zoned procedures: whole procedure time
+     private int prepTime;        // preparation / cleaning between patients
++    // Equipment / capacity data for queue planning
++    private String equipmentGroup;       // procedures with the same group share the same machines:
++                                         // occupancy is summed, capacity = max "number" in the group
++    private int capacityLinkProcedureId; // capacity is reduced by 1 while that procedure ...
++    private int capacityLinkThreshold;   // ... has at least this many patients on procedure
++    private int smallUnits;              // how many of the machines are limited in zones ...
++    private int smallUnitMaxZones;       // ... to this number of zones per patient
+     @Transient
+     private int today;
+ 
++    public String getEquipmentGroup() { return equipmentGroup; }
++    public void setEquipmentGroup(String equipmentGroup) { this.equipmentGroup = equipmentGroup; }
++    public int getCapacityLinkProcedureId() { return capacityLinkProcedureId; }
++    public void setCapacityLinkProcedureId(int id) { this.capacityLinkProcedureId = id; }
++    public int getCapacityLinkThreshold() { return capacityLinkThreshold; }
++    public void setCapacityLinkThreshold(int threshold) { this.capacityLinkThreshold = threshold; }
++    public int getSmallUnits() { return smallUnits; }
++    public void setSmallUnits(int smallUnits) { this.smallUnits = smallUnits; }
++    public int getSmallUnitMaxZones() { return smallUnitMaxZones; }
++    public void setSmallUnitMaxZones(int smallUnitMaxZones) { this.smallUnitMaxZones = smallUnitMaxZones; }
++
+     public int getMinutesPerZone() {
+         return minutesPerZone;
+     }
+diff --git a/src/main/java/com/med/model/Talon.java b/src/main/java/com/med/model/Talon.java
+index 65a07ca0..1a885e6f 100755
+--- a/src/main/java/com/med/model/Talon.java
++++ b/src/main/java/com/med/model/Talon.java
+@@ -4,6 +4,7 @@ import java.time.LocalDate;
+ import java.time.LocalDateTime;
+ 
+ import org.springframework.data.annotation.Id;
++import org.springframework.data.annotation.Transient;
+ import org.springframework.data.mongodb.core.mapping.Document;
+ import org.springframework.lang.Nullable;
+ 
+@@ -19,6 +20,16 @@ public class Talon {
+     private String desc;
+     private int appointed = 9;
+     private double appointedFloat = 8.30;
++    @Transient
++    private String waitingFor;   // name of the procedure this talon has to wait for (ordering rules)
++
++    public String getWaitingFor() {
++        return waitingFor;
++    }
++
++    public void setWaitingFor(String waitingFor) {
++        this.waitingFor = waitingFor;
++    }
+     private LocalDateTime start;
+     private LocalDateTime executionTime;
+     @Nullable
+diff --git a/src/main/java/com/med/services/PatientService.java b/src/main/java/com/med/services/PatientService.java
+index 88760c35..0a02b872 100755
+--- a/src/main/java/com/med/services/PatientService.java
++++ b/src/main/java/com/med/services/PatientService.java
+@@ -32,6 +32,9 @@ public class PatientService {
+     @Autowired
+ 	PatientRepository repository;
+ 
++	@Autowired
++	QueueRulesService queueRulesService;
++
+ 	@Autowired
+ 	TalonService talonService;
+ 
+@@ -182,6 +185,9 @@ public class PatientService {
+ 			.forEach(entry -> {
+ 				Patient patient = this.getPatient(entry.getKey());
+ 				if (patient != null) {
++					entry.getValue().forEach(t -> t.setWaitingFor(
++						t.getActivity() == Activity.ACTIVE || t.getActivity() == Activity.NON_ACTIVE
++							? queueRulesService.getBlocker(t, entry.getValue()) : null));
+ 					patient.setTalons(entry.getValue());
+ 					patient.setActivity(patient.calcActivity());
+ 					if (patient.getDelta() != null && patient.getDelta() > 300) {
+diff --git a/src/main/java/com/med/services/QueueRulesService.java b/src/main/java/com/med/services/QueueRulesService.java
+new file mode 100644
+index 00000000..90f6663c
+--- /dev/null
++++ b/src/main/java/com/med/services/QueueRulesService.java
+@@ -0,0 +1,192 @@
++package com.med.services;
++
++import java.time.LocalDate;
++import java.time.temporal.ChronoUnit;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.Comparator;
++import java.util.List;
++import java.util.stream.Collectors;
++
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.stereotype.Service;
++
++import com.med.model.Activity;
++import com.med.model.Card;
++import com.med.model.Procedure;
++import com.med.model.Talon;
++import com.med.repository.TalonRepository;
++
++/**
++ * Procedure ordering rules, configured in the procedure card:
++ *  - mustBeDoneBefore: if the patient has one of these procedures today and it is not finished yet,
++ *    this procedure has to wait (e.g. shock-wave waits for cryo; vibro-platform waits for shock-wave).
++ *  - notSameDay: these procedures can not be done on the same day as this one
++ *    (e.g. electrotherapy and high-induction magnet).
++ *  - days: minimal interval in days between two executions of the procedure
++ *    (e.g. cryo + shock-wave not more often than once in 3 days).
++ * Rules are always read from the current procedure, not from the copy stored in a talon.
++ */
++@Service
++public class QueueRulesService {
++
++    private static final List<Activity> FINISHED =
++        Arrays.asList(Activity.EXECUTED, Activity.CANCELED, Activity.EXPIRED);
++
++    @Autowired
++    ProcedureService procedureService;
++
++    @Autowired
++    TalonRepository talonRepository;
++
++    private Card card(int procedureId) {
++        Procedure procedure = procedureService.getProcedure(procedureId);
++        return procedure == null ? null : procedure.getCard();
++    }
++
++    private static List<Integer> list(List<Integer> ids) {
++        return ids == null ? Collections.emptyList() : ids;
++    }
++
++    private static int procId(Talon talon) {
++        return talon.getProcedure() == null ? -1 : talon.getProcedure().getId();
++    }
++
++    private static boolean pending(Talon talon) {
++        return !FINISHED.contains(talon.getActivity());
++    }
++
++    private static boolean doneOrRunning(Talon talon) {
++        return talon.getActivity() == Activity.EXECUTED || talon.getActivity() == Activity.ON_PROCEDURE;
++    }
++
++    /**
++     * Returns the name of the procedure that blocks this talon right now, or null if it is allowed.
++     * dayTalons - all talons of the same patient for the same day.
++     */
++    public String getBlocker(Talon talon, List<Talon> dayTalons) {
++        Card card = card(procId(talon));
++        if (card == null) return null;
++        for (Talon other : dayTalons) {
++            if (other.getId() != null && other.getId().equals(talon.getId())) continue;
++            int otherId = procId(other);
++            if (list(card.getMustBeDoneBefore()).contains(otherId) && pending(other)) {
++                return other.getProcedure().getName();
++            }
++            if (list(card.getNotSameDay()).contains(otherId) && doneOrRunning(other)) {
++                return other.getProcedure().getName();
++            }
++        }
++        return null;
++    }
++
++    public boolean isBlocked(Talon talon) {
++        List<Talon> day = talonRepository.findByDateAndPatientId(talon.getDate(), talon.getPatientId());
++        return getBlocker(talon, day) != null;
++    }
++
++    // ------------------------------------------------------------------ capacity
++
++    private boolean sameEquipment(Procedure a, int otherProcedureId) {
++        if (a.getId() == otherProcedureId) return true;
++        if (a.getEquipmentGroup() == null || a.getEquipmentGroup().trim().isEmpty()) return false;
++        Procedure b = procedureService.getProcedure(otherProcedureId);
++        return b != null && a.getEquipmentGroup().trim().equalsIgnoreCase(
++            b.getEquipmentGroup() == null ? "" : b.getEquipmentGroup().trim());
++    }
++
++    /** Patients on procedure now on the machines of this procedure (incl. shared equipment group). */
++    public long busy(Procedure procedure, List<Talon> talonsForToday) {
++        return talonsForToday.stream()
++            .filter(t -> t.getActivity() == Activity.ON_PROCEDURE)
++            .filter(t -> sameEquipment(procedure, procId(t)))
++            .count();
++    }
++
++    /** How many patients can be on this procedure at the same time right now. */
++    public int capacity(Procedure procedure, List<Talon> talonsForToday) {
++        int capacity = procedure.getNumber();
++        if (procedure.getEquipmentGroup() != null && !procedure.getEquipmentGroup().trim().isEmpty()) {
++            for (Procedure p : procedureService.getAll()) {
++                if (sameEquipment(procedure, p.getId())) capacity = Math.max(capacity, p.getNumber());
++            }
++        }
++        if (procedure.getCapacityLinkProcedureId() > 0 && procedure.getCapacityLinkThreshold() > 0) {
++            long linked = talonsForToday.stream()
++                .filter(t -> t.getActivity() == Activity.ON_PROCEDURE)
++                .filter(t -> procId(t) == procedure.getCapacityLinkProcedureId())
++                .count();
++            if (linked >= procedure.getCapacityLinkThreshold()) capacity--;
++        }
++        return Math.max(capacity, 0);
++    }
++
++    public boolean isVacant(Procedure procedure, List<Talon> talonsForToday) {
++        return busy(procedure, talonsForToday) < capacity(procedure, talonsForToday);
++    }
++
++    /**
++     * Some machines are limited in zones (e.g. a 2-channel electrotherapy unit: max 2 zones).
++     * Patients with more zones can only use the other machines.
++     * Returns false if setting "zones" for this talon would need a machine that is not free.
++     */
++    public boolean canHaveZones(Talon talon, int zones, List<Talon> talonsForToday) {
++        Procedure procedure = procedureService.getProcedure(procId(talon));
++        if (procedure == null || procedure.getSmallUnits() <= 0
++            || zones <= procedure.getSmallUnitMaxZones()) return true;
++        long bigOthers = talonsForToday.stream()
++            .filter(t -> t.getActivity() == Activity.ON_PROCEDURE)
++            .filter(t -> procId(t) == procedure.getId())
++            .filter(t -> t.getId() != null && !t.getId().equals(talon.getId()))
++            .filter(t -> t.getZones() > procedure.getSmallUnitMaxZones())
++            .count();
++        return bigOthers < procedure.getNumber() - procedure.getSmallUnits();
++    }
++
++    /** Date of the last execution of the procedure by the patient before the given date, or null. */
++    private LocalDate lastExecuted(String patientId, int procedureId, LocalDate before, int lookBackDays) {
++        return talonRepository.findByPatientIdAndDateGreaterThan(patientId, before.minusDays(lookBackDays + 1))
++            .stream()
++            .filter(t -> procId(t) == procedureId)
++            .filter(t -> t.getActivity() == Activity.EXECUTED)
++            .filter(t -> t.getDate().isBefore(before))
++            .map(Talon::getDate)
++            .max(Comparator.naturalOrder()).orElse(null);
++    }
++
++    /**
++     * Filters talons generated for one patient and one date by the "interval" and "not same day" rules.
++     */
++    public List<Talon> applyGenerationRules(List<Talon> talons, String patientId, LocalDate date) {
++        List<Talon> result = new ArrayList<>();
++        // 1. minimal interval in days
++        for (Talon talon : talons) {
++            Card card = card(procId(talon));
++            int days = card == null ? 0 : card.getDays();
++            if (days > 1) {
++                LocalDate last = lastExecuted(patientId, procId(talon), date, days);
++                if (last != null && ChronoUnit.DAYS.between(last, date) < days) continue;
++            }
++            result.add(talon);
++        }
++        // 2. not on the same day: keep the procedure that was done longer ago (alternation)
++        List<Talon> removed = new ArrayList<>();
++        for (Talon talon : result) {
++            if (removed.contains(talon)) continue;
++            Card card = card(procId(talon));
++            if (card == null) continue;
++            for (Talon other : result) {
++                if (other == talon || removed.contains(other)) continue;
++                if (!list(card.getNotSameDay()).contains(procId(other))) continue;
++                LocalDate a = lastExecuted(patientId, procId(talon), date, 60);
++                LocalDate b = lastExecuted(patientId, procId(other), date, 60);
++                // never done is "older" than anything; on tie keep the first one
++                boolean keepTalon = (a == null) || (b != null && !a.isAfter(b));
++                removed.add(keepTalon ? other : talon);
++                if (!keepTalon) break;
++            }
++        }
++        return result.stream().filter(t -> !removed.contains(t)).collect(Collectors.toList());
++    }
++}
+diff --git a/src/main/java/com/med/services/TailService.java b/src/main/java/com/med/services/TailService.java
+index 09c35f09..599c9ef9 100755
+--- a/src/main/java/com/med/services/TailService.java
++++ b/src/main/java/com/med/services/TailService.java
+@@ -33,6 +33,9 @@ public class TailService {
+     @Autowired
+     UserService userService;
+ 
++    @Autowired
++    QueueRulesService queueRulesService;
++
+     @PostConstruct
+     void init() {
+         procedureService.getAll().stream().forEach(pr -> semafor.put(pr.getId(), false));
+@@ -47,11 +50,8 @@ public class TailService {
+ 	    // Iterate over all procedures (not only those known at startup),
+ 	    // so procedures created while the server runs get a signal too.
+ 	    procedureService.getAll().stream().forEach(procedure -> {
+-	    	semafor.put(procedure.getId(), talonsForToday.stream()
+-				.filter(talon -> talon.getProcedure().getId() == procedure.getId())
+-				.filter(talon -> talon.getActivity().equals(Activity.ON_PROCEDURE))
+-				.count() < procedure.getNumber()
+-			);
++	    	// capacity rules: shared equipment, linked machines (see QueueRulesService)
++	    	semafor.put(procedure.getId(), queueRulesService.isVacant(procedure, talonsForToday));
+ 		});
+ 	    return semafor;
+     }
+@@ -82,8 +82,18 @@ public class TailService {
+         List<Talon> talonsForToday = talonService.getTalonsForToday();
+   //      List<Talon> preProcessedTalons = this.getPreprocessedTalons(talonsForToday);
+ //        List<Tail> tails = preProcessedTalons.stream().filter(talon ->
++        // recalculate vacancy first, so the queues show the current state (not the previous call's)
++        this.setAllSemafors(talonsForToday);
++
++        // ordering rules: a talon that has to wait for another procedure is not shown in its queue
++        java.util.Map<String, List<Talon>> byPatient = talonsForToday.stream()
++            .collect(Collectors.groupingBy(Talon::getPatientId));
++        List<Talon> allowed = talonsForToday.stream().filter(talon ->
++            !talon.getActivity().equals(Activity.ACTIVE)
++            || queueRulesService.getBlocker(talon, byPatient.get(talon.getPatientId())) == null)
++            .collect(Collectors.toList());
+ 
+-        List<Tail> tails = talonsForToday.stream().filter(talon ->
++        List<Tail> tails = allowed.stream().filter(talon ->
+             talon.getActivity().equals(Activity.ACTIVE)
+          || talon.getActivity().equals(Activity.ON_PROCEDURE)
+          || talon.getActivity().equals(Activity.INVITED) )
+@@ -97,7 +107,8 @@ public class TailService {
+                 	.filter(patient -> patient.getDelta() != null)
+                     .sorted(
+                         ( Comparator.comparing(Patient::getActivityLevel)
+-                              .thenComparing(Patient::getStatusLevel)
++                              // priority: "Бізнес" first, all other statuses are equal
++                              .thenComparing(patient -> patient.getStatus() == com.med.model.Status.BUSINESS ? 1 : 0)
+                               .thenComparing(Patient::getDelta) ).reversed()
+                 ).collect(Collectors.toList()),
+                 getSemaforSignal(tail.getKey().getId())
+diff --git a/src/main/java/com/med/services/TherapyService.java b/src/main/java/com/med/services/TherapyService.java
+index cfe69c4e..5bb9cc31 100755
+--- a/src/main/java/com/med/services/TherapyService.java
++++ b/src/main/java/com/med/services/TherapyService.java
+@@ -49,6 +49,9 @@ public class TherapyService {
+ 	@Autowired
+ 	AccountingService accountingService;
+ 
++	@Autowired
++	QueueRulesService queueRulesService;
++
+ 	public Therapy saveTherapy(Therapy therapy) {
+ 		return repository.save(therapy);
+ 	}
+@@ -224,6 +227,9 @@ public class TherapyService {
+             .filter(talon -> talon.getDate().equals(LocalDate.now())).findFirst().orElse(null);
+ 		if (manualToday != null) talons.remove(manualToday);
+ 
++		// ordering rules: interval in days, not on the same day
++		talons = queueRulesService.applyGenerationRules(talons, therapy.getPatientId(), LocalDate.now());
++
+  		talons.stream().forEach(talon -> {
+  			if (talon.getProcedure().getCard().isAnytime()) talon.setActivity(Activity.ACTIVE);
+ 		});
+@@ -249,7 +255,8 @@ public class TherapyService {
+ 			talons.add(talon);
+ 		});
+ 
+-		return talons;
++		// ordering rules: interval in days, not on the same day
++		return queueRulesService.applyGenerationRules(talons, therapy.getPatientId(), date);
+ 	}
+ 
+ 	// TODO: Remove hardcoded value
+diff --git a/src/main/java/com/med/services/WorkPlaceService.java b/src/main/java/com/med/services/WorkPlaceService.java
+index 92f161a1..e5928e5f 100755
+--- a/src/main/java/com/med/services/WorkPlaceService.java
++++ b/src/main/java/com/med/services/WorkPlaceService.java
+@@ -55,10 +55,15 @@ public class WorkPlaceService {
+     }
+ 
+     ////////////////////////////// START ///////////////////////////////
++    @Autowired
++    QueueRulesService queueRulesService;
++
+     public Talon start(String talonId, int doctorId) {
+ 
+         Talon talon = talonService.getTalon(talonId);
+         if (talon == null || talon.getActivity().equals(Activity.ON_PROCEDURE)) return null;
++        // ordering rules: this procedure has to wait for another one
++        if (queueRulesService.isBlocked(talon)) return null;
+ 
+         Patient patient = patientService.getPatientWithTalons(talon.getPatientId());
+         if (! (patient.calcActivity().equals(Activity.ACTIVE)
+@@ -208,9 +213,8 @@ public class WorkPlaceService {
+             		.filter(patient -> patient.getActivity().equals(Activity.ON_PROCEDURE))
+                     .collect(Collectors.toList());
+ 	
+-	            // switch semafor
+-	            tail.setVacant((patients.size() < procedureService.getProcedure(
+-            		tail.getProcedureId()).getNumber()));
++	            // switch semafor: capacity rules (shared machines, linked machines) - see QueueRulesService
++	            tail.setVacant(tailService.getSemaforSignal(tail.getProcedureId()));
+ 	
+ 	            // first and on procedure -> together
+ 	            if (invited != null) patients.add(invited);
+@@ -277,6 +281,10 @@ public class WorkPlaceService {
+     
+     public Talon addZone(String talonId) {
+     	Talon talon = talonService.getTalon(talonId);
++    	// e.g. the 2-channel electrotherapy unit: no free machine for more zones
++    	if (!queueRulesService.canHaveZones(talon, talon.getZones() + 1, talonService.getTalonsForToday())) {
++    		throw new IllegalStateException("Немає вільного апарата для такої кількості зон");
++    	}
+     	talon.setZones(talon.getZones() + 1);
+     	talon.setDesc(talon.getDesc() + userService.getCurrentUserInfo().getFullName() + ", " 
+ 			+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"))
+-- 
+2.56.0.windows.4
+

@@ -1,0 +1,115 @@
+From 97616dd15b3090e910639756b63c147986a11296 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=D0=9C=D0=B5=D0=B4=D0=BD=D0=B5=D0=B0=D0=BD?=
+ <callcenter-mednean@users.noreply.github.com>
+Date: Fri, 20 Nov 2026 10:22:14 +0200
+Subject: [PATCH 2/6] Add timing fields to procedures for queue planning
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Procedure gets minutesPerZone (zoned procedures), duration (fixed-time
+procedures) and prepTime (preparation/cleaning between patients), plus
+estimateMinutes(zones) helper. The procedure form shows the relevant
+fields depending on the "Зональна" checkbox.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ front/src/app/_models/procedure.ts          |  3 ++
+ front/src/app/procedure/form.component.html | 18 +++++++++++
+ src/main/java/com/med/model/Procedure.java  | 34 +++++++++++++++++++++
+ 3 files changed, 55 insertions(+)
+
+diff --git a/front/src/app/_models/procedure.ts b/front/src/app/_models/procedure.ts
+index 092b8e1b..6f6ab660 100755
+--- a/front/src/app/_models/procedure.ts
++++ b/front/src/app/_models/procedure.ts
+@@ -7,6 +7,9 @@ export class Procedure {
+     percent: number;
+     zoned: boolean;
+     freeChoice: boolean;
++    minutesPerZone = 0;
++    duration = 0;
++    prepTime = 0;
+     FOREIGN: number;
+     VIP: number;
+     BUSINESS: number;
+diff --git a/front/src/app/procedure/form.component.html b/front/src/app/procedure/form.component.html
+index 6b188400..a09be109 100755
+--- a/front/src/app/procedure/form.component.html
++++ b/front/src/app/procedure/form.component.html
+@@ -48,6 +48,24 @@
+                     <label class="form-check-label">Відображати повну чергу</label>
+                 </div>
+             </div>
++            <label>Час (для розрахунку черги), хв:</label>
++            <div class="row form-group">
++                <div class="col-md-4" [hidden]="!model.zoned">
++                    <label for="minutesPerZone">На 1 ділянку</label>
++                    <input type="number" min="0" class="form-control" name="minutesPerZone"
++                        [(ngModel)]="model.minutesPerZone" #minutesPerZone="ngModel" />
++                </div>
++                <div class="col-md-4" [hidden]="model.zoned">
++                    <label for="duration">Тривалість процедури</label>
++                    <input type="number" min="0" class="form-control" name="duration"
++                        [(ngModel)]="model.duration" #duration="ngModel" />
++                </div>
++                <div class="col-md-4">
++                    <label for="prepTime">Підготовка між пацієнтами</label>
++                    <input type="number" min="0" class="form-control" name="prepTime"
++                        [(ngModel)]="model.prepTime" #prepTime="ngModel" />
++                </div>
++            </div>
+             <label>Ціни для статуса:</label>
+             <div class="row form-group" *ngFor="let status of Statuses">
+                 <div class="col-md-3">
+diff --git a/src/main/java/com/med/model/Procedure.java b/src/main/java/com/med/model/Procedure.java
+index 423333a7..b95febd9 100755
+--- a/src/main/java/com/med/model/Procedure.java
++++ b/src/main/java/com/med/model/Procedure.java
+@@ -30,9 +30,43 @@ public class Procedure {
+     private int number;
+     private Card card;
+     private ProcedureType procedureType;
++    // Timing data for queue planning (minutes)
++    private int minutesPerZone;  // for zoned procedures: time of one zone
++    private int duration;        // for non-zoned procedures: whole procedure time
++    private int prepTime;        // preparation / cleaning between patients
+     @Transient
+     private int today;
+ 
++    public int getMinutesPerZone() {
++        return minutesPerZone;
++    }
++
++    public void setMinutesPerZone(int minutesPerZone) {
++        this.minutesPerZone = minutesPerZone;
++    }
++
++    public int getDuration() {
++        return duration;
++    }
++
++    public void setDuration(int duration) {
++        this.duration = duration;
++    }
++
++    public int getPrepTime() {
++        return prepTime;
++    }
++
++    public void setPrepTime(int prepTime) {
++        this.prepTime = prepTime;
++    }
++
++    /** Estimated busy time of the cabinet for one patient, minutes. */
++    public int estimateMinutes(int zones) {
++        int work = zoned ? minutesPerZone * Math.max(zones, 1) : duration;
++        return work + prepTime;
++    }
++
+     public Procedure() {}
+ 
+     public Procedure(int id, String name, int cabinet, int FOREIGN, int VIP,
+-- 
+2.56.0.windows.4
+
