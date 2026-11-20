@@ -110,7 +110,10 @@
                 <i class="fa fa-minus fa-5x"></i>
             </button>
             <button class="btn btn-light btn-lg btn-block" [disabled]="loading">
-                <h4>Зон:</h4>
+                <h4>Виконано ділянок:</h4>
+                <small class="d-block" *ngIf="item.talon.plannedZones"
+                    [ngClass]="{'text-danger font-weight-bold': item.talon.zones != item.talon.plannedZones, 'text-muted': item.talon.zones == item.talon.plannedZones}">
+                    заплановано {{item.talon.plannedZones}}<span *ngIf="item.talon.zones == item.talon.plannedZones"> · якщо зробили менше — зменшіть перед «Завершити»</span></small>
                 <input type="number" class="form-control" [style.font-size.rem]="2"
                     [style.text-align]="'center'" name="zones" [(ngModel)]="item.talon.zones"
                     #zones="ngModel" />
