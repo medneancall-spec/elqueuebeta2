@@ -1,0 +1,134 @@
+From 6b7d7393b82f770a2c057b6a326fc0e39e35372f Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=D0=9C=D0=B5=D0=B4=D0=BD=D0=B5=D0=B0=D0=BD?=
+ <callcenter-mednean@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 12:28:07 +0200
+Subject: [PATCH 9/9] Procedure status: active / inactive
+
+Procedure.active (null = active). Inactive procedures stay in the database and statistics but are hidden when booking, adding a procedure and building a course (unless already in the patient's course). Status column in the procedure list and checkbox in the procedure card.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ front/src/app/_models/procedure.ts                       | 1 +
+ .../src/app/patient/assign-procedure.modal.component.ts  | 2 +-
+ front/src/app/patient/create-patient.modal.component.ts  | 2 +-
+ front/src/app/procedure/form.component.html              | 4 ++++
+ front/src/app/procedure/list.component.html              | 2 ++
+ front/src/app/workplace/diagnostic.component.ts          | 9 +++++++++
+ src/main/java/com/med/model/Procedure.java               | 5 +++++
+ 7 files changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/front/src/app/_models/procedure.ts b/front/src/app/_models/procedure.ts
+index e52fdefe..8d3f784f 100755
+--- a/front/src/app/_models/procedure.ts
++++ b/front/src/app/_models/procedure.ts
+@@ -6,6 +6,7 @@ export class Procedure {
+     number: number;
+     percent: number;
+     zoned: boolean;
++    active = true;
+     freeChoice: boolean;
+     minutesPerZone = 0;
+     duration = 0;
+diff --git a/front/src/app/patient/assign-procedure.modal.component.ts b/front/src/app/patient/assign-procedure.modal.component.ts
+index 99616ced..3b90b862 100755
+--- a/front/src/app/patient/assign-procedure.modal.component.ts
++++ b/front/src/app/patient/assign-procedure.modal.component.ts
+@@ -32,7 +32,7 @@ export class PatientAssignProcedureModalComponent implements IModalDialog {
+         this.data.date = (new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000)).toISOString().slice(0, -14);
+         this.data.appointed = 0;
+         this.sub = this.procedureService.getAll().subscribe(data => {
+-            this.procedures = data;
++            this.procedures = data.filter(p => p.active !== false);   // inactive procedures can not be assigned
+             this.data.procedureId = this.procedures[0].id;
+         });
+     }
+diff --git a/front/src/app/patient/create-patient.modal.component.ts b/front/src/app/patient/create-patient.modal.component.ts
+index cda7b4c6..e2e5dfd0 100755
+--- a/front/src/app/patient/create-patient.modal.component.ts
++++ b/front/src/app/patient/create-patient.modal.component.ts
+@@ -38,7 +38,7 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
+     dialogInit(_reference: ComponentRef<IModalDialog>, options: Partial<IModalDialogOptions<any>>) {
+ 
+         this.subProcedures = this.procedureService.getAll().subscribe(data => {
+-            this.procedures = data;
++            this.procedures = data.filter(p => p.active !== false);   // inactive procedures can not be assigned
+             this.data.procedureId = this.procedures[0].id;
+             this.data.date = new Date().toISOString().split('T').shift();
+             const hours = new Date().getHours();
+diff --git a/front/src/app/procedure/form.component.html b/front/src/app/procedure/form.component.html
+index ebbf8f73..4327ee57 100755
+--- a/front/src/app/procedure/form.component.html
++++ b/front/src/app/procedure/form.component.html
+@@ -34,6 +34,10 @@
+                 <input type="number" min="0" max="100" class="form-control" name="percent" [(ngModel)]="model.percent"
+                     #percent="ngModel" />
+             </div>
++            <div class="form-group form-check">
++                <input type="checkbox" class="form-check-input" id="active" name="active" [(ngModel)]="model.active" />
++                <label class="form-check-label" for="active"><strong>Активна</strong> (неактивну не можна призначити, але вона лишається в історії та статистиці)</label>
++            </div>
+             <div class="col-md-3">
+                 <div class="form-group form-check">
+                     <input type="checkbox" class="form-check-input" name="zoned"
+diff --git a/front/src/app/procedure/list.component.html b/front/src/app/procedure/list.component.html
+index 7bbdb30d..f08d89fb 100755
+--- a/front/src/app/procedure/list.component.html
++++ b/front/src/app/procedure/list.component.html
+@@ -16,6 +16,7 @@
+         <thead class="thead-light">
+             <tr>
+                 <th>Назва</th>
++                <th>Статус</th>
+                 <th>Кабінет</th>
+                 <th class="text-nowrap">К-сть місць</th>
+                 <th *ngFor="let status of Statuses" class="text-nowrap">{{Status[status].text}}</th>
+@@ -26,6 +27,7 @@
+         <tbody *ngFor="let item of items">
+             <tr>
+                 <td>{{item.name}}</td>
++                <td><span class="badge" [ngClass]="item.active === false ? 'badge-secondary' : 'badge-success'">{{item.active === false ? 'неактивна' : 'активна'}}</span></td>
+                 <td>{{item.cabinet}}</td>
+                 <td>{{item.number}}</td>
+                 <td *ngFor="let status of Statuses">{{item[status]}}</td>
+diff --git a/front/src/app/workplace/diagnostic.component.ts b/front/src/app/workplace/diagnostic.component.ts
+index dcb35a70..ad8866dd 100755
+--- a/front/src/app/workplace/diagnostic.component.ts
++++ b/front/src/app/workplace/diagnostic.component.ts
+@@ -263,6 +263,15 @@ export class WorkplaceDiagnosticComponent implements OnInit, OnDestroy {
+                 this.model = data.therapy ? data.therapy : { days: 10 };
+                 this.model.manualTherapy = true;
+ 
++                // inactive procedures are hidden unless they are already in the patient's course
++                const assignedIds = (this.model.assignments || []).map(a => a.procedureId);
++                this.procedures = this.procedures.filter(p => p.active !== false || assignedIds.indexOf(p.id) >= 0);
++                let cabinet = 0;
++                this.procedures.forEach((p) => {
++                    p.header = (p.cabinet > cabinet) ? 'Кабінет № ' + p.cabinet : '';
++                    cabinet = p.cabinet;
++                });
++
+                 this.procedureStarted = ('ON_PROCEDURE' === this.item.talon.activity);
+ 
+                 setTimeout(() => {
+diff --git a/src/main/java/com/med/model/Procedure.java b/src/main/java/com/med/model/Procedure.java
+index 8127d724..6f6777d0 100755
+--- a/src/main/java/com/med/model/Procedure.java
++++ b/src/main/java/com/med/model/Procedure.java
+@@ -41,9 +41,14 @@ public class Procedure {
+     private int capacityLinkThreshold;   // ... has at least this many patients on procedure
+     private int smallUnits;              // how many of the machines are limited in zones ...
+     private int smallUnitMaxZones;       // ... to this number of zones per patient
++    // status: inactive procedures are kept for history/statistics but can not be assigned anymore
++    private Boolean active;
+     @Transient
+     private int today;
+ 
++    public boolean isActive() { return !Boolean.FALSE.equals(active); }
++    public void setActive(Boolean active) { this.active = active; }
++
+     public String getEquipmentGroup() { return equipmentGroup; }
+     public void setEquipmentGroup(String equipmentGroup) { this.equipmentGroup = equipmentGroup; }
+     public int getCapacityLinkProcedureId() { return capacityLinkProcedureId; }
+-- 
+2.56.0.windows.4
+

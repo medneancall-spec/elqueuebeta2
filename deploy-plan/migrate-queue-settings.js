@@ -15,7 +15,8 @@ var CFG = {
   CABINET:        (typeof CABINET === 'undefined') ? false : CABINET, // номер кабінету
   PRICES:         (typeof PRICES === 'undefined') ? false : PRICES,   // ціни з прайсу — вимкнено, на сервері вже є реальні
   AUTO_DISPATCH:  (typeof AUTO_DISPATCH === 'undefined') ? true : AUTO_DISPATCH, // увімкнути «Автоматичний диспетчер»
-  INDEX:          true    // індекс talon{patientId,date} для швидкого диспетчера
+  INDEX:          true,   // індекс talon{patientId,date} для швидкого диспетчера
+  STATUS:         true    // статус «Активна / Неактивна» (8 процедур — неактивні, Лазер і Магнітотерапія — активні)
 };
 
 var DATA = [
@@ -33,12 +34,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 0,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 0
  },
  {
   "id": 3,
@@ -54,12 +56,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": true,
-  "price": 1000,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 1000
  },
  {
   "id": 4,
@@ -75,12 +78,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 3,
   "alwaysLast": false,
-  "price": 200,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 200
  },
  {
   "id": 6,
@@ -96,14 +100,15 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [
    9
   ],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 500,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 500
  },
  {
   "id": 7,
@@ -119,12 +124,35 @@ var DATA = [
   "capacityLinkThreshold": 2,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 200,
-  "oneOfGroup": "hilt-млс-узт"
+  "oneOfGroup": "hilt-млс-узт",
+  "price": 200
+ },
+ {
+  "id": 8,
+  "name": "Магнітотерапія",
+  "zoned": false,
+  "number": 1,
+  "cabinet": 1,
+  "minutesPerZone": 30,
+  "duration": 30,
+  "prepTime": 5,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": true,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 200
  },
  {
   "id": 9,
@@ -140,14 +168,15 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [
    4
   ],
   "notSameDay": [],
   "days": 3,
   "alwaysLast": false,
-  "price": 400,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 400
  },
  {
   "id": 19,
@@ -163,14 +192,15 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 1,
   "smallUnitMaxZones": 2,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [
    53
   ],
   "days": 0,
   "alwaysLast": false,
-  "price": 200,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 200
  },
  {
   "id": 26,
@@ -186,14 +216,15 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [
    9
   ],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 250,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 250
  },
  {
   "id": 31,
@@ -209,12 +240,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 300
  },
  {
   "id": 32,
@@ -230,12 +262,101 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 300
+ },
+ {
+  "id": 37,
+  "name": "Механізована пасивна кінезотерапія",
+  "zoned": true,
+  "number": 2,
+  "cabinet": 1,
+  "minutesPerZone": 0,
+  "duration": 0,
+  "prepTime": 0,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": false,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 0
+ },
+ {
+  "id": 45,
+  "name": "Тапочки",
+  "zoned": true,
+  "number": 0,
+  "cabinet": 3,
+  "minutesPerZone": 0,
+  "duration": 0,
+  "prepTime": 0,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": false,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 0
+ },
+ {
+  "id": 46,
+  "name": "Лазер",
+  "zoned": true,
+  "number": 1,
+  "cabinet": 1,
+  "minutesPerZone": 5,
+  "duration": 5,
+  "prepTime": 2,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": true,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 200
+ },
+ {
+  "id": 47,
+  "name": "Механічний масаж",
+  "zoned": false,
+  "number": 1,
+  "cabinet": 3,
+  "minutesPerZone": 0,
+  "duration": 0,
+  "prepTime": 0,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": false,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 0
  },
  {
   "id": 48,
@@ -251,12 +372,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 350,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 350
  },
  {
   "id": 49,
@@ -272,12 +394,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 250,
-  "oneOfGroup": "hilt-млс-узт"
+  "oneOfGroup": "hilt-млс-узт",
+  "price": 250
  },
  {
   "id": 53,
@@ -293,14 +416,15 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [
    19
   ],
   "days": 0,
   "alwaysLast": false,
-  "price": 350,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 350
  },
  {
   "id": 55,
@@ -316,6 +440,7 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [
    58,
    59
@@ -323,8 +448,30 @@ var DATA = [
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 400,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 400
+ },
+ {
+  "id": 56,
+  "name": "Клітка",
+  "zoned": false,
+  "number": 1,
+  "cabinet": 3,
+  "minutesPerZone": 0,
+  "duration": 0,
+  "prepTime": 0,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": false,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 0
  },
  {
   "id": 58,
@@ -340,14 +487,15 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [
    9
   ],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 450,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 450
  },
  {
   "id": 59,
@@ -363,14 +511,15 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [
    9
   ],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 150,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 150
  },
  {
   "id": 60,
@@ -386,12 +535,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 300
  },
  {
   "id": 61,
@@ -407,12 +557,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 500,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 500
  },
  {
   "id": 62,
@@ -428,12 +579,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 200,
-  "oneOfGroup": "hilt-млс-узт"
+  "oneOfGroup": "hilt-млс-узт",
+  "price": 200
  },
  {
   "id": 63,
@@ -449,12 +601,13 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 300
  },
  {
   "id": 64,
@@ -470,12 +623,35 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 350,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 350
+ },
+ {
+  "id": 65,
+  "name": "Дрібна моторика",
+  "zoned": true,
+  "number": 1,
+  "cabinet": 3,
+  "minutesPerZone": 0,
+  "duration": 0,
+  "prepTime": 0,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": false,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 0
  },
  {
   "id": 66,
@@ -491,12 +667,79 @@ var DATA = [
   "capacityLinkThreshold": 0,
   "smallUnits": 0,
   "smallUnitMaxZones": 0,
+  "active": true,
   "mustBeDoneBefore": [],
   "notSameDay": [],
   "days": 0,
   "alwaysLast": false,
-  "price": 300,
-  "oneOfGroup": null
+  "oneOfGroup": null,
+  "price": 300
+ },
+ {
+  "id": 67,
+  "name": "Механотерапія ліктя",
+  "zoned": true,
+  "number": 1,
+  "cabinet": 3,
+  "minutesPerZone": 0,
+  "duration": 0,
+  "prepTime": 0,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": false,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 0
+ },
+ {
+  "id": 68,
+  "name": "Вертикалізатор",
+  "zoned": true,
+  "number": 1,
+  "cabinet": 3,
+  "minutesPerZone": 0,
+  "duration": 0,
+  "prepTime": 0,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": false,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 0
+ },
+ {
+  "id": 69,
+  "name": "Інструментальна мобілізація",
+  "zoned": true,
+  "number": 1,
+  "cabinet": 3,
+  "minutesPerZone": 0,
+  "duration": 0,
+  "prepTime": 0,
+  "equipmentGroup": null,
+  "capacityLinkProcedureId": 0,
+  "capacityLinkThreshold": 0,
+  "smallUnits": 0,
+  "smallUnitMaxZones": 0,
+  "active": false,
+  "mustBeDoneBefore": [],
+  "notSameDay": [],
+  "days": 0,
+  "alwaysLast": false,
+  "oneOfGroup": null,
+  "price": 200
  }
 ];
 
@@ -514,6 +757,7 @@ DATA.forEach(function (d) {
   if (CFG.TIMING) { want('minutesPerZone', d.minutesPerZone); want('duration', d.duration); want('prepTime', d.prepTime); }
   if (CFG.RULES) { want('card.mustBeDoneBefore', d.mustBeDoneBefore); want('card.notSameDay', d.notSameDay); want('card.alwaysLast', d.alwaysLast); want('card.oneOfGroup', d.oneOfGroup); if (d.days > 1) want('card.days', d.days); }
   if (CFG.EQUIPMENT) { want('equipmentGroup', d.equipmentGroup); want('capacityLinkProcedureId', d.capacityLinkProcedureId); want('capacityLinkThreshold', d.capacityLinkThreshold); want('smallUnits', d.smallUnits); want('smallUnitMaxZones', d.smallUnitMaxZones); }
+  if (CFG.STATUS) want('active', d.active);
   if (CFG.PLACES) want('number', d.number);
   if (CFG.ZONED) want('zoned', d.zoned);
   if (CFG.CABINET) want('cabinet', d.cabinet);
