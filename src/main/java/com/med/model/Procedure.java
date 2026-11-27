@@ -41,8 +41,13 @@ public class Procedure {
     private int capacityLinkThreshold;   // ... has at least this many patients on procedure
     private int smallUnits;              // how many of the machines are limited in zones ...
     private int smallUnitMaxZones;       // ... to this number of zones per patient
+    // status: inactive procedures are kept for history/statistics but can not be assigned anymore
+    private Boolean active;
     @Transient
     private int today;
+
+    public boolean isActive() { return !Boolean.FALSE.equals(active); }
+    public void setActive(Boolean active) { this.active = active; }
 
     public String getEquipmentGroup() { return equipmentGroup; }
     public void setEquipmentGroup(String equipmentGroup) { this.equipmentGroup = equipmentGroup; }

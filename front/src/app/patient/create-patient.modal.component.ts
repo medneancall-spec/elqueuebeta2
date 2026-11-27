@@ -38,7 +38,7 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
     dialogInit(_reference: ComponentRef<IModalDialog>, options: Partial<IModalDialogOptions<any>>) {
 
         this.subProcedures = this.procedureService.getAll().subscribe(data => {
-            this.procedures = data;
+            this.procedures = data.filter(p => p.active !== false);   // inactive procedures can not be assigned
             this.data.procedureId = this.procedures[0].id;
             this.data.date = new Date().toISOString().split('T').shift();
             const hours = new Date().getHours();
