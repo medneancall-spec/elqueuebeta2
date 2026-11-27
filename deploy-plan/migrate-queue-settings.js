@@ -16,7 +16,8 @@ var CFG = {
   PRICES:         (typeof PRICES === 'undefined') ? false : PRICES,   // ціни з прайсу — вимкнено, на сервері вже є реальні
   AUTO_DISPATCH:  (typeof AUTO_DISPATCH === 'undefined') ? true : AUTO_DISPATCH, // увімкнути «Автоматичний диспетчер»
   INDEX:          true,   // індекс talon{patientId,date} для швидкого диспетчера
-  STATUS:         true    // статус «Активна / Неактивна» (8 процедур — неактивні, Лазер і Магнітотерапія — активні)
+  STATUS:         true,   // статус «Активна / Неактивна» (8 процедур — неактивні, Лазер і Магнітотерапія — активні)
+  DOCTORS:        (typeof DOCTORS === 'undefined') ? true : DOCTORS   // рішення 27.11: Лазер (46) і Магнітотерапію (8) — усім лікарям, які роблять Електро (19), ВІМ (53) або Млс (62)
 };
 
 var DATA = [
@@ -782,6 +783,20 @@ if (CFG.AUTO_DISPATCH) {
 if (CFG.INDEX) {
   var has = db.talon.getIndexes().some(function (i) { return JSON.stringify(i.key) === JSON.stringify({patientId: 1, date: 1}); });
   if (!has) { diffs.push('  talon: створити індекс {patientId:1, date:1}'); if (!CFG.DRY_RUN) db.talon.createIndex({patientId: 1, date: 1}); changed++; }
+}
+
+// лікарі: Лазер і Магнітотерапія — тим, хто робить Електро / ВІМ / Млс (будь-хто вільний з них)
+if (CFG.DOCTORS) {
+  var ADD = [8, 46], FROM = [19, 53, 62];
+  var procOk = ADD.every(function (id) { return db.procedure.countDocuments({_id: id}) === 1; });
+  if (!procOk) { print('ПРОПУЩЕНО: лікарі — немає процедури №8 або №46'); skipped++; }
+  else db.doctor.find({procedureIds: {$in: FROM}}).forEach(function (d) {
+    var missing = ADD.filter(function (id) { return d.procedureIds.indexOf(id) < 0; });
+    if (!missing.length) return;
+    diffs.push('  лікар №' + d._id + ' ' + d.fullName + ': додати процедури ' + missing.join(', '));
+    if (!CFG.DRY_RUN) db.doctor.updateOne({_id: d._id}, {$addToSet: {procedureIds: {$each: missing}}});
+    changed++;
+  });
 }
 
 print((CFG.DRY_RUN ? 'ПРОБНИЙ ЗАПУСК (нічого не змінено). ' : 'ЗАСТОСОВАНО. ') + 'Записів зі змінами: ' + changed + ', пропущено: ' + skipped);
