@@ -1,6 +1,9 @@
 ﻿import { Component, ComponentRef, ViewChild, OnDestroy } from '@angular/core';
 import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
 import { Subscription } from 'rxjs/Subscription';
+import { forkJoin } from 'rxjs/observable/forkJoin';
+import { of } from 'rxjs/observable/of';
+import { catchError } from 'rxjs/operators';
 
 import { ProcedureService, PatientService, AlertService, PatientsQueueService } from '../_services/index';
 import { Patient } from '../_models/index';
@@ -38,8 +41,10 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
 
     dialogInit(_reference: ComponentRef<IModalDialog>, options: Partial<IModalDialogOptions<any>>) {
 
-        this.subProcedures = this.procedureService.getAll().subscribe(data => {
-            this.procedures = data.filter(p => p.active !== false);   // inactive procedures can not be assigned
+        this.subProcedures = forkJoin(this.procedureService.getAll(),
+            this.queueService.getDispatch().pipe(catchError(() => of({ newQueue: false })))).subscribe(([data, plan]) => {
+            // new queue logic: inactive procedures can not be assigned; the original logic shows all, as before
+            this.procedures = plan && plan.newQueue ? data.filter(p => p.active !== false) : data;
             this.data.procedureId = this.procedures[0].id;
             this.data.date = new Date().toISOString().split('T').shift();
             const hours = new Date().getHours();

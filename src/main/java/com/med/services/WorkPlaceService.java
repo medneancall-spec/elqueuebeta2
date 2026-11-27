@@ -227,9 +227,9 @@ public class WorkPlaceService {
 
     public List<Tail> getTailsForDoctor(int doctorId) {
 
+        List<Integer> doctorProcedures = userService.getCurrentUserInfo().procedureIdsFor(queueRulesService.on());
         List<Tail> tails = tailService.getTails().stream().filter(
-    		tail -> userService.getCurrentUserInfo().getProcedureIds()
-    		.contains(tail.getProcedureId())).collect(Collectors.toList());
+    		tail -> doctorProcedures.contains(tail.getProcedureId())).collect(Collectors.toList());
 
         // inject into the tail the first active patient and all on procedure if not freechoice
         tails.stream().forEach(tail -> {

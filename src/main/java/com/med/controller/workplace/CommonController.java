@@ -37,6 +37,9 @@ public class CommonController {
     UserService userService;
 
     @Autowired
+    com.med.services.QueueRulesService queueRulesService;
+
+    @Autowired
     TalonService talonService;
 
     /////////////////////////// START ////////////////////////////
@@ -84,7 +87,7 @@ public class CommonController {
     }
 
     private boolean isAlowed(int procedureId, int doctorId) {
-         return userService.getCurrentUserInfo().getProcedureIds().contains(Integer.valueOf(procedureId));
+         return userService.getCurrentUserInfo().procedureIdsFor(queueRulesService.on()).contains(Integer.valueOf(procedureId));
     }
 
     @RequestMapping("/tails")

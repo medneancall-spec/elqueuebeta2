@@ -4,20 +4,25 @@
 //   mongosh mednean_cv --eval "var DRY_RUN=false" --file migrate-queue-settings.js
 // Скрипт ідемпотентний: повторний запуск нічого не змінює. Процедури шукаються за номером (_id)
 // і перевіряються за назвою; якщо назва не збігається — процедура пропускається.
+//
+// ПОРІВНЯННЯ «СТАРА / НОВА» (рішення 27.11): скрипт не змінює нічого, що читає оригінальна (стара) логіка.
+// Тому за замовчуванням PLACES=false і ZONED=false, а лікарям нові процедури пишуться в окреме поле
+// newQueueProcedureIds, яке бачить лише нова логіка. Решта полів (час, правила, обладнання, статус,
+// «Автоматичний диспетчер») діє тільки коли в налаштуваннях обрано «Логіка черги: Нова».
 
 var CFG = {
   DRY_RUN:        (typeof DRY_RUN === 'undefined') ? true : DRY_RUN,  // true = лише показати, що зміниться
   TIMING:         true,   // хвилини на ділянку / тривалість / підготовка (нові поля)
   RULES:          true,   // правила черговості в картці процедури (нові поля + інтервал днів)
   EQUIPMENT:      true,   // спільні апарати, УЗ біля електро, двоканальний електро (нові поля)
-  PLACES:         (typeof PLACES === 'undefined') ? true : PLACES,    // кількість місць (number) за таблицею клініки
-  ZONED:          (typeof ZONED === 'undefined') ? true : ZONED,      // «Зональна» за рішенням клініки 20.11: Мануальна, Ручна розробка, Текар, HiTop, Пресотерапія — НЕ зональні (ціна за сеанс)
+  PLACES:         (typeof PLACES === 'undefined') ? false : PLACES,   // кількість місць (number) за таблицею клініки — ВИМКНЕНО: стара логіка теж рахує місця за number
+  ZONED:          (typeof ZONED === 'undefined') ? false : ZONED,     // ВИМКНЕНО на час порівняння (впливає на ціну і в старій логіці). «Зональна» за рішенням клініки 20.11: Мануальна, Ручна розробка, Текар, HiTop, Пресотерапія — НЕ зональні (ціна за сеанс)
   CABINET:        (typeof CABINET === 'undefined') ? false : CABINET, // номер кабінету
   PRICES:         (typeof PRICES === 'undefined') ? false : PRICES,   // ціни з прайсу — вимкнено, на сервері вже є реальні
   AUTO_DISPATCH:  (typeof AUTO_DISPATCH === 'undefined') ? true : AUTO_DISPATCH, // увімкнути «Автоматичний диспетчер»
   INDEX:          true,   // індекс talon{patientId,date} для швидкого диспетчера
   STATUS:         true,   // статус «Активна / Неактивна» (8 процедур — неактивні, Лазер і Магнітотерапія — активні)
-  DOCTORS:        (typeof DOCTORS === 'undefined') ? true : DOCTORS   // рішення 27.11: Лазер (46) і Магнітотерапію (8) — усім лікарям, які роблять Електро (19), ВІМ (53) або Млс (62)
+  DOCTORS:        (typeof DOCTORS === 'undefined') ? true : DOCTORS   // рішення 27.11: Лазер (46) і Магнітотерапію (8) — усім лікарям, які роблять Електро (19), ВІМ (53) або Млс (62); лише для нової логіки (поле newQueueProcedureIds)
 };
 
 var DATA = [
@@ -785,16 +790,18 @@ if (CFG.INDEX) {
   if (!has) { diffs.push('  talon: створити індекс {patientId:1, date:1}'); if (!CFG.DRY_RUN) db.talon.createIndex({patientId: 1, date: 1}); changed++; }
 }
 
-// лікарі: Лазер і Магнітотерапія — тим, хто робить Електро / ВІМ / Млс (будь-хто вільний з них)
+// лікарі: Лазер і Магнітотерапія — тим, хто робить Електро / ВІМ / Млс (будь-хто вільний з них).
+// Пишеться в newQueueProcedureIds: працює лише в новій логіці, процедури лікаря в старій (procedureIds) не змінюються.
 if (CFG.DOCTORS) {
   var ADD = [8, 46], FROM = [19, 53, 62];
   var procOk = ADD.every(function (id) { return db.procedure.countDocuments({_id: id}) === 1; });
   if (!procOk) { print('ПРОПУЩЕНО: лікарі — немає процедури №8 або №46'); skipped++; }
   else db.doctor.find({procedureIds: {$in: FROM}}).forEach(function (d) {
-    var missing = ADD.filter(function (id) { return d.procedureIds.indexOf(id) < 0; });
+    var extra = d.newQueueProcedureIds || [];
+    var missing = ADD.filter(function (id) { return d.procedureIds.indexOf(id) < 0 && extra.indexOf(id) < 0; });
     if (!missing.length) return;
-    diffs.push('  лікар №' + d._id + ' ' + d.fullName + ': додати процедури ' + missing.join(', '));
-    if (!CFG.DRY_RUN) db.doctor.updateOne({_id: d._id}, {$addToSet: {procedureIds: {$each: missing}}});
+    diffs.push('  лікар №' + d._id + ' ' + d.fullName + ': у новій логіці додати процедури ' + missing.join(', '));
+    if (!CFG.DRY_RUN) db.doctor.updateOne({_id: d._id}, {$addToSet: {newQueueProcedureIds: {$each: missing}}});
     changed++;
   });
 }

@@ -18,6 +18,8 @@ public class Doctor {
     private boolean isActive;
     private int daysOff;
     private List<Integer> procedureIds = new ArrayList<>();
+    /** extra procedures of the doctor only in the new queue logic (the original logic does not see them) */
+    private List<Integer> newQueueProcedureIds;
     private List<DoctorProcedureProcent> percents =  new ArrayList<>();
     private int rate;
     private int kredit;
@@ -72,6 +74,22 @@ public class Doctor {
     
     public void setProcedureIds(List<Integer> procedureIds) {
     	this.procedureIds = procedureIds;
+    }
+
+    public List<Integer> getNewQueueProcedureIds() {
+    	return newQueueProcedureIds;
+    }
+
+    public void setNewQueueProcedureIds(List<Integer> newQueueProcedureIds) {
+    	this.newQueueProcedureIds = newQueueProcedureIds;
+    }
+
+    /** procedures of the doctor in the given queue logic */
+    public List<Integer> procedureIdsFor(boolean newQueue) {
+    	if (!newQueue || newQueueProcedureIds == null || newQueueProcedureIds.isEmpty()) return procedureIds;
+    	List<Integer> all = new ArrayList<>(procedureIds);
+    	newQueueProcedureIds.forEach(id -> { if (!all.contains(id)) all.add(id); });
+    	return all;
     }
     
     public void setRate(int rate) {

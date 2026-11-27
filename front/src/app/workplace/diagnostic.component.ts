@@ -263,14 +263,17 @@ export class WorkplaceDiagnosticComponent implements OnInit, OnDestroy {
                 this.model = data.therapy ? data.therapy : { days: 10 };
                 this.model.manualTherapy = true;
 
-                // inactive procedures are hidden unless they are already in the patient's course
-                const assignedIds = (this.model.assignments || []).map(a => a.procedureId);
-                this.procedures = this.procedures.filter(p => p.active !== false || assignedIds.indexOf(p.id) >= 0);
-                let cabinet = 0;
-                this.procedures.forEach((p) => {
-                    p.header = (p.cabinet > cabinet) ? 'Кабінет № ' + p.cabinet : '';
-                    cabinet = p.cabinet;
-                });
+                // new queue logic: inactive procedures are hidden unless they are already in the patient's course
+                this.patientsQueueService.getDispatch().subscribe(plan => {
+                    if (!plan || !plan.newQueue) return;   // the original logic shows all, as before
+                    const assignedIds = (this.model.assignments || []).map(a => a.procedureId);
+                    this.procedures = this.procedures.filter(p => p.active !== false || assignedIds.indexOf(p.id) >= 0);
+                    let cabinet = 0;
+                    this.procedures.forEach((p) => {
+                        p.header = (p.cabinet > cabinet) ? 'Кабінет № ' + p.cabinet : '';
+                        cabinet = p.cabinet;
+                    });
+                }, () => {});
 
                 this.procedureStarted = ('ON_PROCEDURE' === this.item.talon.activity);
 
