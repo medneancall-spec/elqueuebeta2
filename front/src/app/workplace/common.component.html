@@ -33,7 +33,7 @@
                     </div>
                 </div>
             </div>
-            <div class="mb-2 text-muted" *ngIf="!procedureStarted && !isZoned() && estimateMinutes(1)">
+            <div class="mb-2 text-muted" *ngIf="newQueue && !procedureStarted && !isZoned() && estimateMinutes(1)">
                 Орієнтовна тривалість {{estimateMinutes(1)}} хв
             </div>
             <div class="alert alert-info mb-2" *ngIf="procedureStarted && item.talon.plannedEnd">
@@ -110,8 +110,8 @@
                 <i class="fa fa-minus fa-5x"></i>
             </button>
             <button class="btn btn-light btn-lg btn-block" [disabled]="loading">
-                <h4>Виконано ділянок:</h4>
-                <small class="d-block" *ngIf="item.talon.plannedZones"
+                <h4>{{newQueue ? 'Виконано ділянок:' : 'Зон:'}}</h4>
+                <small class="d-block" *ngIf="newQueue && item.talon.plannedZones"
                     [ngClass]="{'text-danger font-weight-bold': item.talon.zones != item.talon.plannedZones, 'text-muted': item.talon.zones == item.talon.plannedZones}">
                     заплановано {{item.talon.plannedZones}}<span *ngIf="item.talon.zones == item.talon.plannedZones"> · якщо зробили менше — зменшіть перед «Завершити»</span></small>
                 <input type="number" class="form-control" [style.font-size.rem]="2"

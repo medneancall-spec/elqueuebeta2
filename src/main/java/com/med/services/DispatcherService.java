@@ -80,6 +80,8 @@ public class DispatcherService {
 
     public static class DayPlan {
         public LocalDateTime calculatedAt;
+        /** which queue logic is switched on (the front shows the new features only for the new one) */
+        public boolean newQueue;
         public List<PatientPlan> patients = new ArrayList<>();
         /** procedureId -> planned patients in order (for doctors) */
         public Map<Integer, List<Map<String, Object>>> procedures = new LinkedHashMap<>();
@@ -136,6 +138,12 @@ public class DispatcherService {
     }
 
     public DayPlan planToday() {
+        if (!queueRulesService.on()) {   // original queue logic: no plan, no hints
+            DayPlan empty = new DayPlan();
+            empty.calculatedAt = LocalDateTime.now();
+            empty.newQueue = false;
+            return empty;
+        }
         LocalDateTime now = LocalDateTime.now().withSecond(0).withNano(0);
         List<Talon> today = talonRepository.findByDate(LocalDate.now());
         Map<Integer, Procedure> procedures = procedureService.getAll().stream()
@@ -295,6 +303,7 @@ public class DispatcherService {
         }
 
         DayPlan day = new DayPlan();
+        day.newQueue = true;
         day.calculatedAt = now;
         for (Sim s : sims) {
             s.plan.finish = s.plan.plan.isEmpty()

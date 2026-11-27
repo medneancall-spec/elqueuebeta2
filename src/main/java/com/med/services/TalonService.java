@@ -36,6 +36,9 @@ public class TalonService {
     QueueRulesService queueRulesService;
 
     @Autowired
+    QueueStatService queueStatService;
+
+    @Autowired
     DispatcherService dispatcherService;
 
     @Autowired
@@ -101,6 +104,7 @@ public class TalonService {
     	Talon talon = new Talon(patientId, procedureService.getProcedure(procedureId), date, time);
     	if (activate) {
     		talon.setActivity(Activity.ACTIVE);
+    		if (LocalDate.now().equals(date)) queueStatService.recordArrival(patientId);
     		Patient patient = patientService.getPatient(patientId);
     		if (patient.getStartActivity() == null) {
 	    		patient.setStartActivity(LocalDateTime.now());
@@ -185,6 +189,7 @@ public class TalonService {
             Activity former = talon.getActivity();
             talon.setActivity(activity);
             if (former == Activity.NON_ACTIVE && activity == Activity.ACTIVE) {
+                if (LocalDate.now().equals(talon.getDate())) queueStatService.recordArrival(talon.getPatientId());
                 Patient patient = patientService.getPatient(talon.getPatientId());
                 LocalDateTime start = patient.getStartActivity();
                 if (start == null || start.toLocalDate().isBefore(LocalDate.now())) {
@@ -220,6 +225,7 @@ public class TalonService {
     	if (activity.equals(Activity.ACTIVE)) {
     		//patient.setDays(this.calculateDays(patientId));
     		patientService.savePatient(patient);
+    		if (!talons.isEmpty()) queueStatService.recordArrival(patientId);
     		List<Integer> free = procedureService.getFreeProcedures();
     		talons.stream().forEach(talon -> {
 				// "one of the group": do not switch back the siblings of an already chosen procedure
@@ -328,6 +334,7 @@ public class TalonService {
         	talons.stream().forEach(talon -> {
 	            talon.setAppointed(time);
 	            if (date.equals(LocalDate.now())) {
+	                queueStatService.recordArrival(patientId);
 	                patient.setStartActivity(LocalDateTime.now());
 	                patient.setLastActivity(LocalDateTime.now());
 	                patientService.savePatient(patient);

@@ -1,0 +1,87 @@
+<app-loader [loader]="loading"></app-loader>
+<form class="form-inline mb-3">
+    <div class="input-group mr-2">
+        <div class="input-group-prepend">
+            <div class="input-group-text">Початок</div>
+        </div>
+        <input type="date" class="form-control" name="start" [(ngModel)]="start" (change)="load()"
+            [ngClass]="{'is-invalid': !isValid()}" />
+    </div>
+    <div class="input-group mr-2">
+        <div class="input-group-prepend">
+            <div class="input-group-text">Кінець</div>
+        </div>
+        <input type="date" class="form-control" name="finish" [(ngModel)]="finish" (change)="load()"
+            [ngClass]="{'is-invalid': !isValid()}" />
+    </div>
+</form>
+<div class="content table-responsive table-full-width" *ngIf="data">
+    <h4>Порівняння логіки черги: стара / нова</h4>
+    <p class="text-muted">
+        Зараз увімкнено: <strong>{{modeName(data.currentMode)}}</strong> (Загальні налаштування → Логіка черги).
+        Для кожного дня рахується середній час перебування пацієнта в центрі, далі середнє цих днів окремо для кожної логіки.
+    </p>
+
+    <table class="table table-bordered">
+        <thead class="thead-dark">
+            <tr>
+                <th>Логіка</th>
+                <th>Днів</th>
+                <th>Пацієнтів у день (сер.)</th>
+                <th>Перебування від активації, хв (основний)</th>
+                <th>Від першої процедури, хв</th>
+                <th>Очікування між процедурами, хв</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr *ngFor="let m of ['OLD', 'NEW']">
+                <td><strong>{{modeName(m)}}</strong></td>
+                <td>{{data.summary[m].days}}</td>
+                <td>{{data.summary[m].days ? data.summary[m].avgPatients : '—'}}</td>
+                <td><strong>{{data.summary[m].days ? data.summary[m].avgStayFromArrival : '—'}}</strong></td>
+                <td>{{data.summary[m].days ? data.summary[m].avgStayFromFirstProcedure : '—'}}</td>
+                <td>{{data.summary[m].days ? data.summary[m].avgWaitBetween : '—'}}</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="alert" *ngIf="difference() !== null"
+        [ngClass]="{'alert-success': difference() < 0, 'alert-warning': difference() >= 0}">
+        Нова логіка: {{difference() > 0 ? '+' : ''}}{{difference()}} хв ({{differencePercent() > 0 ? '+' : ''}}{{differencePercent()}}%)
+        до середнього перебування порівняно зі старою.
+    </div>
+
+    <h5 class="mt-4">По днях</h5>
+    <table class="table table-bordered table-sm">
+        <thead class="thead-light">
+            <tr>
+                <th>Дата</th>
+                <th>Логіка</th>
+                <th>Пацієнтів</th>
+                <th>Перебування від активації, хв</th>
+                <th>Від першої процедури, хв</th>
+                <th>Очікування між процедурами, хв</th>
+                <th>Остання процедура до</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr *ngFor="let d of data.days" [ngClass]="{'table-info': d.mode === 'NEW', 'table-warning': d.mode === 'MIXED' || d.mode === 'UNKNOWN'}">
+                <td>{{d.date}} {{weekday(d.date)}}</td>
+                <td>{{modeName(d.mode)}}</td>
+                <td>{{d.patients}}<small class="text-muted" *ngIf="d.patientsWithArrival < d.patients">
+                    (з часом активації {{d.patientsWithArrival}})</small></td>
+                <td><strong>{{d.avgStayFromArrival}}</strong></td>
+                <td>{{d.avgStayFromFirstProcedure}}</td>
+                <td>{{d.avgWaitBetween}}</td>
+                <td>{{d.lastEnd}}</td>
+            </tr>
+            <tr *ngIf="!data.days.length">
+                <td colspan="7" class="text-muted">За цей період немає днів із завершеними процедурами.</td>
+            </tr>
+        </tbody>
+    </table>
+    <p class="small text-muted">
+        «Змішаний день» — логіку перемкнули посеред дня, такий день не входить у жодне середнє.
+        «Невідомо» — день до появи цього звіту (час активації не записувався): до порівняння не входить.
+        Якщо в пацієнта немає часу активації, перебування рахується від першої процедури.
+    </p>
+</div>

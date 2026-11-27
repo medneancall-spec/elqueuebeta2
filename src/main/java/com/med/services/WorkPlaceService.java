@@ -77,6 +77,8 @@ public class WorkPlaceService {
         if (queueRulesService.isBlocked(talon)) return null;
         Procedure current = procedureService.getProcedure(talon.getProcedure().getId());
         boolean zoned = current != null && current.isZoned();
+        // mandatory zones at start - new queue logic only (original: zones are set during/after the procedure)
+        if (!queueRulesService.on()) zoned = false;
         if (zoned && (zones == null || zones < 1)) {
             throw new IllegalArgumentException("Вкажіть кількість ділянок перед початком процедури");
         }

@@ -39,6 +39,18 @@ export const APPOINTED_SLOTS: AppointedSlot[] = (() => {
     return slots;
 })();
 
+/** Original queue logic: the slots of the original program, 08:00 ... 16:00, without booking counts. */
+export const APPOINTED_SLOTS_OLD: AppointedSlot[] = (() => {
+    const slots: AppointedSlot[] = [];
+    for (let h = 8; h <= 16; h++) {
+        for (const m of [0, 30]) {
+            const v = h * 100 + m;
+            if (v <= 1600) slots.push({ value: v, label: formatAppointed(v) });
+        }
+    }
+    return slots;
+})();
+
 /** Current time rounded down to a half hour (HHMM), clamped to 09:00..15:00. */
 export function currentAppointedSlot(): number {
     const now = new Date();

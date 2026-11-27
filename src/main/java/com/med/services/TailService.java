@@ -113,8 +113,11 @@ public class TailService {
                 	.filter(patient -> patient.getDelta() != null)
                     .sorted(
                         ( Comparator.comparing(Patient::getActivityLevel)
-                              // priority: "Бізнес" first, all other statuses are equal
-                              .thenComparing(patient -> patient.getStatus() == com.med.model.Status.BUSINESS ? 1 : 0)
+                              // priority: new logic - "Бізнес" first, other statuses equal;
+                              // original logic - status weight (Іноземець > ВІП > Бізнес > ...)
+                              .thenComparing(patient -> queueRulesService.on()
+                                  ? (patient.getStatus() == com.med.model.Status.BUSINESS ? 1 : 0)
+                                  : patient.getStatusLevel())
                               .thenComparing(Patient::getDelta) ).reversed()
                 ).collect(Collectors.toList()),
                 getSemaforSignal(tail.getKey().getId())
@@ -124,7 +127,7 @@ public class TailService {
 
         // automatic dispatcher: patients for whom this procedure is the recommended next one go first
         // (in planned order); on procedure and manually invited (blue arrow) patients always stay on top
-        if (settingsService.get().isAutoDispatchOn()) {
+        if (queueRulesService.on() && settingsService.get().isAutoDispatchOn()) {
             DispatcherService.DayPlan plan = dispatcherService.planTodayCached();
             java.util.Map<String, DispatcherService.Step> next = new java.util.HashMap<>();
             plan.patients.forEach(p -> { if (p.next != null) next.put(p.patientId, p.next); });
