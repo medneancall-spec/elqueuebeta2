@@ -34,6 +34,10 @@
                 <input type="number" min="0" max="100" class="form-control" name="percent" [(ngModel)]="model.percent"
                     #percent="ngModel" />
             </div>
+            <div class="form-group form-check">
+                <input type="checkbox" class="form-check-input" id="active" name="active" [(ngModel)]="model.active" />
+                <label class="form-check-label" for="active"><strong>Активна</strong> (неактивну не можна призначити, але вона лишається в історії та статистиці)</label>
+            </div>
             <div class="col-md-3">
                 <div class="form-group form-check">
                     <input type="checkbox" class="form-check-input" name="zoned"

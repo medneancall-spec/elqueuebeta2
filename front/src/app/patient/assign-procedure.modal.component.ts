@@ -32,7 +32,7 @@ export class PatientAssignProcedureModalComponent implements IModalDialog {
         this.data.date = (new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000)).toISOString().slice(0, -14);
         this.data.appointed = 0;
         this.sub = this.procedureService.getAll().subscribe(data => {
-            this.procedures = data;
+            this.procedures = data.filter(p => p.active !== false);   // inactive procedures can not be assigned
             this.data.procedureId = this.procedures[0].id;
         });
     }
