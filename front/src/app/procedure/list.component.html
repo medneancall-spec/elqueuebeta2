@@ -16,6 +16,7 @@
         <thead class="thead-light">
             <tr>
                 <th>Назва</th>
+                <th>Статус</th>
                 <th>Кабінет</th>
                 <th class="text-nowrap">К-сть місць</th>
                 <th *ngFor="let status of Statuses" class="text-nowrap">{{Status[status].text}}</th>
@@ -26,6 +27,7 @@
         <tbody *ngFor="let item of items">
             <tr>
                 <td>{{item.name}}</td>
+                <td><span class="badge" [ngClass]="item.active === false ? 'badge-secondary' : 'badge-success'">{{item.active === false ? 'неактивна' : 'активна'}}</span></td>
                 <td>{{item.cabinet}}</td>
                 <td>{{item.number}}</td>
                 <td *ngFor="let status of Statuses">{{item[status]}}</td>
