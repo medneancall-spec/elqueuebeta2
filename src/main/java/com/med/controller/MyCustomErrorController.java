@@ -16,7 +16,7 @@ public class MyCustomErrorController implements ErrorController {
     	response.sendRedirect("/");
     }
 
-    @Override
+//    @Override
     public String getErrorPath() {
         return "/error";
     }

@@ -20,7 +20,7 @@ public class ProcedureService {
     TailService tailService;
 
     public List<Procedure> getAll() {
-        return repository.findAll(new Sort(Sort.Direction.ASC, "_id"));
+        return repository.findAll(Sort.by(Sort.Direction.ASC, "_id"));
     }
 
     public Procedure saveProcedure(Procedure procedure) {
