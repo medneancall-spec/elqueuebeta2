@@ -41,7 +41,7 @@
   - `minutesPerZone`, `duration`, `prepTime`;
   - `equipmentGroup`, `capacityLinkProcedureId`, `capacityLinkThreshold`;
   - `smallUnits`, `smallUnitMaxZones`;
-  - `fixedDuration` — час не залежить від ділянок (електро: 13 хв за будь-якої кількості, рішення 02.12);
+  - `fixedDuration` — час не залежить від ділянок (електро: 13 хв + 2 хв підготовки за будь-якої кількості, рішення 02.12);
   - метод `estimateMinutes(zones)`.
 - `model/Card.java` — нові поля `notSameDay` (список), `alwaysLast` і `oneOfGroup` (рядок). Існуюче `mustBeDoneBefore` тепер працює (раніше не використовувалось); `days` = мінімальний інтервал днів.
 - `model/Talon.java` — нові поля `plannedEnd` і `plannedZones` (зберігаються); `waitingFor` (лише у відповіді API).

@@ -191,7 +191,7 @@ var DATA = [
   "number": 4,
   "cabinet": 1,
   "minutesPerZone": 7,
-  "duration": 11,
+  "duration": 13,
   "prepTime": 2,
   "fixedDuration": true,
   "equipmentGroup": null,
