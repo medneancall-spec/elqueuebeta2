@@ -130,7 +130,7 @@
                                     <button class="btn btn-info" (click)="showAssignProceduresOnDatePopup(item)">Наступна дата</button>
                                 </div>
                                 <div class="col-auto">
-                                    <button class="btn btn-success" (click)="showAssignHotelPopup(item)">Поселити у готель</button>
+                                    <button class="btn btn-success" [routerLink]="['/patient-form', { id: item.id, back: 'patients-queue' }]">Редагувати пацієнта</button>
                                 </div>
                                 <div class="col-auto ml-auto mt-3">
                                     <button
