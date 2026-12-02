@@ -4,6 +4,9 @@
 //   mongosh mednean_cv --eval "var DRY_RUN=false" --file migrate-queue-settings.js
 // Скрипт ідемпотентний: повторний запуск нічого не змінює. Процедури шукаються за номером (_id)
 // і перевіряються за назвою; якщо назва не збігається — процедура пропускається.
+//
+// Лазер (46) і Магнітотерапія (8): усі параметри (зональна, місця, кабінет, ціна, лікарі) — як на сайті,
+// скрипт їх не чіпає навіть з PLACES/ZONED/CABINET/PRICES=true. Лікарів скрипт не змінює.
 
 var CFG = {
   DRY_RUN:        (typeof DRY_RUN === 'undefined') ? true : DRY_RUN,  // true = лише показати, що зміниться
@@ -16,8 +19,7 @@ var CFG = {
   PRICES:         (typeof PRICES === 'undefined') ? false : PRICES,   // ціни з прайсу — вимкнено, на сервері вже є реальні
   AUTO_DISPATCH:  (typeof AUTO_DISPATCH === 'undefined') ? true : AUTO_DISPATCH, // увімкнути «Автоматичний диспетчер»
   INDEX:          true,   // індекс talon{patientId,date} для швидкого диспетчера
-  STATUS:         true,   // статус «Активна / Неактивна» (8 процедур — неактивні, Лазер і Магнітотерапія — активні)
-  DOCTORS:        (typeof DOCTORS === 'undefined') ? true : DOCTORS   // рішення 27.11: Лазер (46) і Магнітотерапію (8) — усім лікарям, які роблять Електро (19), ВІМ (53) або Млс (62)
+  STATUS:         true    // статус «Активна / Неактивна» (8 процедур — неактивні, Лазер і Магнітотерапія — активні)
 };
 
 var DATA = [
@@ -748,6 +750,7 @@ var DATA = [
 function norm(s) { return String(s || '').toLowerCase().replace(/i/g, 'і').replace('механотерарія', 'механотерапія').replace(/\s+/g, ' ').trim(); }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
+var ORIGINAL = [8, 46];   // Магнітотерапія, Лазер — параметри як на сайті
 var changed = 0, skipped = 0, diffs = [];
 DATA.forEach(function (d) {
   var p = db.procedure.findOne({_id: d.id});
@@ -760,10 +763,10 @@ DATA.forEach(function (d) {
   if (CFG.RULES) { want('card.mustBeDoneBefore', d.mustBeDoneBefore); want('card.notSameDay', d.notSameDay); want('card.alwaysLast', d.alwaysLast); want('card.oneOfGroup', d.oneOfGroup); if (d.days > 1) want('card.days', d.days); }
   if (CFG.EQUIPMENT) { want('equipmentGroup', d.equipmentGroup); want('capacityLinkProcedureId', d.capacityLinkProcedureId); want('capacityLinkThreshold', d.capacityLinkThreshold); want('smallUnits', d.smallUnits); want('smallUnitMaxZones', d.smallUnitMaxZones); }
   if (CFG.STATUS) want('active', d.active);
-  if (CFG.PLACES) want('number', d.number);
-  if (CFG.ZONED) want('zoned', d.zoned);
-  if (CFG.CABINET) want('cabinet', d.cabinet);
-  if (CFG.PRICES) ['SOCIAL', 'BUSINESS', 'VIP', 'ALL_INCLUSIVE', 'FOREIGN'].forEach(function (k) { want(k, d.price); });
+  if (CFG.PLACES && ORIGINAL.indexOf(d.id) < 0) want('number', d.number);
+  if (CFG.ZONED && ORIGINAL.indexOf(d.id) < 0) want('zoned', d.zoned);
+  if (CFG.CABINET && ORIGINAL.indexOf(d.id) < 0) want('cabinet', d.cabinet);
+  if (CFG.PRICES && ORIGINAL.indexOf(d.id) < 0) ['SOCIAL', 'BUSINESS', 'VIP', 'ALL_INCLUSIVE', 'FOREIGN'].forEach(function (k) { want(k, d.price); });
   if (Object.keys(set).length) { changed++; if (!CFG.DRY_RUN) db.procedure.updateOne({_id: d.id}, {$set: set}); }
 });
 
@@ -784,20 +787,6 @@ if (CFG.AUTO_DISPATCH) {
 if (CFG.INDEX) {
   var has = db.talon.getIndexes().some(function (i) { return JSON.stringify(i.key) === JSON.stringify({patientId: 1, date: 1}); });
   if (!has) { diffs.push('  talon: створити індекс {patientId:1, date:1}'); if (!CFG.DRY_RUN) db.talon.createIndex({patientId: 1, date: 1}); changed++; }
-}
-
-// лікарі: Лазер і Магнітотерапія — тим, хто робить Електро / ВІМ / Млс (будь-хто вільний з них)
-if (CFG.DOCTORS) {
-  var ADD = [8, 46], FROM = [19, 53, 62];
-  var procOk = ADD.every(function (id) { return db.procedure.countDocuments({_id: id}) === 1; });
-  if (!procOk) { print('ПРОПУЩЕНО: лікарі — немає процедури №8 або №46'); skipped++; }
-  else db.doctor.find({procedureIds: {$in: FROM}}).forEach(function (d) {
-    var missing = ADD.filter(function (id) { return d.procedureIds.indexOf(id) < 0; });
-    if (!missing.length) return;
-    diffs.push('  лікар №' + d._id + ' ' + d.fullName + ': додати процедури ' + missing.join(', '));
-    if (!CFG.DRY_RUN) db.doctor.updateOne({_id: d._id}, {$addToSet: {procedureIds: {$each: missing}}});
-    changed++;
-  });
 }
 
 print((CFG.DRY_RUN ? 'ПРОБНИЙ ЗАПУСК (нічого не змінено). ' : 'ЗАСТОСОВАНО. ') + 'Записів зі змінами: ' + changed + ', пропущено: ' + skipped);
