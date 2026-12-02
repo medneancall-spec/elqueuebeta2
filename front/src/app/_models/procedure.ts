@@ -11,6 +11,7 @@ export class Procedure {
     minutesPerZone = 0;
     duration = 0;
     prepTime = 0;
+    fixedDuration = false;
     equipmentGroup = '';
     capacityLinkProcedureId = 0;
     capacityLinkThreshold = 0;

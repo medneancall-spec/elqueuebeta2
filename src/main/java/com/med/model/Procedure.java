@@ -34,6 +34,7 @@ public class Procedure {
     private int minutesPerZone;  // for zoned procedures: time of one zone
     private int duration;        // for non-zoned procedures: whole procedure time
     private int prepTime;        // preparation / cleaning between patients
+    private Boolean fixedDuration; // zoned, but the time does not depend on the zones (e.g. electro: all zones at once)
     // Equipment / capacity data for queue planning
     private String equipmentGroup;       // procedures with the same group share the same machines:
                                          // occupancy is summed, capacity = max "number" in the group
@@ -85,8 +86,17 @@ public class Procedure {
     }
 
     /** Estimated busy time of the cabinet for one patient, minutes. */
+    public Boolean getFixedDuration() {
+        return fixedDuration;
+    }
+
+    public void setFixedDuration(Boolean fixedDuration) {
+        this.fixedDuration = fixedDuration;
+    }
+
     public int estimateMinutes(int zones) {
-        int work = zoned ? minutesPerZone * Math.max(zones, 1) : duration;
+        boolean perZone = zoned && !Boolean.TRUE.equals(fixedDuration);
+        int work = perZone ? minutesPerZone * Math.max(zones, 1) : duration;
         return work + prepTime;
     }
 

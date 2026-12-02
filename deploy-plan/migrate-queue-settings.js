@@ -191,12 +191,13 @@ var DATA = [
   "number": 4,
   "cabinet": 1,
   "minutesPerZone": 7,
-  "duration": 7,
+  "duration": 11,
   "prepTime": 2,
+  "fixedDuration": true,
   "equipmentGroup": null,
   "capacityLinkProcedureId": 0,
   "capacityLinkThreshold": 0,
-  "smallUnits": 1,
+  "smallUnits": 2,
   "smallUnitMaxZones": 2,
   "active": true,
   "mustBeDoneBefore": [],
@@ -761,7 +762,7 @@ DATA.forEach(function (d) {
   var set = {};
   function want(field, value) { var cur = field.split('.').reduce(function (o, k) { return o == null ? undefined : o[k]; }, p);
     if (!same(cur === undefined ? null : cur, value === undefined ? null : value)) { set[field] = value; diffs.push('  №' + d.id + ' ' + d.name + ': ' + field + ' ' + JSON.stringify(cur) + ' → ' + JSON.stringify(value)); } }
-  if (CFG.TIMING) { want('minutesPerZone', d.minutesPerZone); want('duration', d.duration); want('prepTime', d.prepTime); }
+  if (CFG.TIMING) { want('minutesPerZone', d.minutesPerZone); want('duration', d.duration); want('prepTime', d.prepTime); if (d.fixedDuration) want('fixedDuration', true); }
   if (CFG.RULES) { want('card.mustBeDoneBefore', d.mustBeDoneBefore); want('card.notSameDay', d.notSameDay); want('card.alwaysLast', d.alwaysLast); want('card.oneOfGroup', d.oneOfGroup); if (d.days > 1) want('card.days', d.days); }
   if (CFG.EQUIPMENT) { want('equipmentGroup', d.equipmentGroup); want('capacityLinkProcedureId', d.capacityLinkProcedureId); want('capacityLinkThreshold', d.capacityLinkThreshold); want('smallUnits', d.smallUnits); want('smallUnitMaxZones', d.smallUnitMaxZones); }
   if (CFG.STATUS) want('active', d.active);
