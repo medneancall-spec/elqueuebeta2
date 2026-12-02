@@ -16,17 +16,18 @@
       </i>
     </h4>
     <div class="row mb-2">
-        <div class="col">
+        <div class="col-12 col-md">
             <div class="card mb-2 border-primary" *ngIf="!procedureStarted && isZoned()">
                 <div class="card-body">
                     <h5>Кількість ділянок <span class="text-danger">(обов'язково перед початком)</span></h5>
-                    <div class="btn-group w-100" role="group">
-                        <button type="button" class="btn btn-info btn-lg" (click)="changeStartZones(-1)" [disabled]="loading">
-                            <i class="fa fa-minus fa-2x"></i></button>
-                        <input type="number" min="1" class="form-control form-control-lg text-center" [style.font-size.rem]="2"
+                    <div class="d-flex w-100" [style.max-width.px]="420">
+                        <button type="button" class="btn btn-info flex-shrink-0" [style.width.px]="64" [style.height.px]="64"
+                            (click)="changeStartZones(-1)" [disabled]="loading"><i class="fa fa-minus fa-2x"></i></button>
+                        <input type="number" min="1" class="form-control text-center mx-2" [style.height.px]="64"
+                            [style.font-size.rem]="2" [style.min-width.px]="60" [style.flex]="'1 1 auto'"
                             name="startZones" [(ngModel)]="startZones" placeholder="?" />
-                        <button type="button" class="btn btn-info btn-lg" (click)="changeStartZones(1)" [disabled]="loading">
-                            <i class="fa fa-plus fa-2x"></i></button>
+                        <button type="button" class="btn btn-info flex-shrink-0" [style.width.px]="64" [style.height.px]="64"
+                            (click)="changeStartZones(1)" [disabled]="loading"><i class="fa fa-plus fa-2x"></i></button>
                     </div>
                     <div class="mt-2 text-muted" *ngIf="canStart() && estimateMinutes(startZones)">
                         Орієнтовно {{estimateMinutes(startZones)}} хв, завершення ~{{estimateEnd(startZones)}}
@@ -59,7 +60,7 @@
                 </button>
             </form>
         </div>
-        <div class="col">
+        <div class="col-12 col-md">
             <button class="btn btn-danger btn-lg btn-block" [style.min-height.px]="100"
                 (click)="cancelProcedure()" [hidden]="!procedureStarted" [disabled]="loading">
                 <h3 class="font-weight-bold">
@@ -105,22 +106,25 @@
         </div>
     </div>
     <div class="row mb-2" [hidden]="!procedureStarted" *ngIf="item.talon.procedure.zoned">
-        <div class="col btn-group" role="group">
-            <button class="btn btn-info btn-lg" (click)="subZone()" [disabled]="loading">
-                <i class="fa fa-minus fa-5x"></i>
-            </button>
-            <button class="btn btn-light btn-lg btn-block" [disabled]="loading">
-                <h4>{{newQueue ? 'Виконано ділянок:' : 'Зон:'}}</h4>
-                <small class="d-block" *ngIf="newQueue && item.talon.plannedZones"
-                    [ngClass]="{'text-danger font-weight-bold': item.talon.zones != item.talon.plannedZones, 'text-muted': item.talon.zones == item.talon.plannedZones}">
-                    заплановано {{item.talon.plannedZones}}<span *ngIf="item.talon.zones == item.talon.plannedZones"> · якщо зробили менше — зменшіть перед «Завершити»</span></small>
-                <input type="number" class="form-control" [style.font-size.rem]="2"
-                    [style.text-align]="'center'" name="zones" [(ngModel)]="item.talon.zones"
-                    #zones="ngModel" />
-            </button>
-            <button class="btn btn-info btn-lg" (click)="addZone()" [disabled]="loading">
-                <i class="fa fa-plus fa-5x"></i>
-            </button>
+        <div class="col">
+            <div class="card bg-light">
+                <div class="card-body p-2">
+                    <h4 class="text-center mb-1">{{newQueue ? 'Виконано ділянок:' : 'Зон:'}}</h4>
+                    <div class="d-flex justify-content-center">
+                        <button class="btn btn-info flex-shrink-0" [style.width.px]="72" [style.height.px]="72"
+                            (click)="subZone()" [disabled]="loading"><i class="fa fa-minus fa-2x"></i></button>
+                        <input type="number" class="form-control text-center mx-2" [style.height.px]="72"
+                            [style.font-size.rem]="2.2" [style.min-width.px]="60" [style.max-width.px]="260" [style.flex]="'1 1 auto'"
+                            name="zones" [(ngModel)]="item.talon.zones" #zones="ngModel" />
+                        <button class="btn btn-info flex-shrink-0" [style.width.px]="72" [style.height.px]="72"
+                            (click)="addZone()" [disabled]="loading"><i class="fa fa-plus fa-2x"></i></button>
+                    </div>
+                    <div class="small text-center mt-1" *ngIf="newQueue && item.talon.plannedZones"
+                        [ngClass]="{'text-danger font-weight-bold': item.talon.zones != item.talon.plannedZones, 'text-muted': item.talon.zones == item.talon.plannedZones}">
+                        заплановано {{item.talon.plannedZones}}<span *ngIf="item.talon.zones == item.talon.plannedZones"> · зробили менше — зменшіть перед «Завершити»</span>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
     <div class="card mb-2">

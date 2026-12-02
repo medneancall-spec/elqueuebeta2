@@ -26,9 +26,13 @@ export class PatientFormComponent implements OnInit, OnDestroy {
         private modalService: ModalDialogService,
     ) { }
 
+    backTo = 'patients';
+
     ngOnInit() {
         const id = this.route.snapshot.paramMap.get('id');
         if (id && id !== '') this.load(id);
+        // opened from the patients queue: return there after saving / cancelling
+        if (this.route.snapshot.paramMap.get('back') === 'patients-queue') this.backTo = 'patients-queue';
     }
 
     ngOnDestroy() {
@@ -69,7 +73,7 @@ export class PatientFormComponent implements OnInit, OnDestroy {
         this.service.update(this.model).subscribe(
             () => {
                 this.alertService.success('Зміни збережено.', true);
-                this.router.navigate(['patients']);
+                this.router.navigate([this.backTo]);
             },
             error => {
                 this.alertService.error(error);

@@ -81,7 +81,7 @@
 
             <div class="form-group">
                 <button [disabled]="loading" type="submit" class="btn btn-primary">Зберегти</button>
-                <button [routerLink]="['/patients']" class="btn btn-link">Скасувати</button>
+                <button type="button" [routerLink]="['/' + backTo]" class="btn btn-link">Скасувати</button>
                 <i class="fa fa-refresh fa-spin" [hidden]="!loading"></i>
             </div>
         </form>
