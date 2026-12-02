@@ -76,6 +76,7 @@ import { PatientsDebetorsExtComponent } from './statistic/patients-debetors-ext.
 import { PatientStatisticsComponent } from './statistic/patient-statistics.component';
 import { PatientsStatisticsComponent } from './statistic/patients-statistics.component';
 import { DoctorsStatisticsComponent } from './statistic/doctors-statistics.component';
+import { QueueModesStatisticsComponent } from './statistic/queue-modes-statistics.component';
 
 import { ReceiptComponent } from './receipt/main.component';
 import { CheckComponent } from './check/main.component';
@@ -152,6 +153,11 @@ const appRoutes: Routes = [
         data: { permissions: { only: ['ROLE_SUPERADMIN'], redirectTo: 'login' } }
     },
 
+    {
+        path: 'statistic/queue-modes', component: QueueModesStatisticsComponent,
+        canActivate: [AuthGuard, NgxPermissionsGuard],
+        data: { permissions: { only: ['ROLE_SUPERADMIN'], redirectTo: 'login' } }
+    },
     {
         path: 'users', component: UserListComponent,
         canActivate: [AuthGuard, NgxPermissionsGuard],
@@ -370,6 +376,7 @@ const appRoutes: Routes = [
         PatientStatisticsComponent,
         PatientsStatisticsComponent,
         DoctorsStatisticsComponent,
+        QueueModesStatisticsComponent,
         ReceiptComponent,
         CheckComponent,
         WorkplaceMainComponent,

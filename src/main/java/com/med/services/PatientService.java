@@ -36,6 +36,9 @@ public class PatientService {
 	QueueRulesService queueRulesService;
 
 	@Autowired
+	QueueStatService queueStatService;
+
+	@Autowired
 	TalonService talonService;
 
 	@Autowired
@@ -67,6 +70,7 @@ public class PatientService {
 			patient.setLastActivity(LocalDateTime.now());
 		}
 		repository.save(patient);
+		if (data.isActivate()) queueStatService.recordArrival(patient.getId());
 		if (data.isActivate() && data.getDate() != null 
 			&& data.getAppointed() > 0 && data.getProcedureId() > 0) {
 			talonService.createActiveTalon(patient.getId(), data.getProcedureId(),

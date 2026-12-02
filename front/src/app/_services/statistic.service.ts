@@ -21,7 +21,14 @@ export class StatisticService {
     private workWeekUrl = config.api_path + '/workweek/get/list/';
     private workMonthUrl = config.api_path + '/workmonth/get/list/';
 
+    private queueModesUrl = config.api_path + '/statistic/queue-modes/';
+
     constructor(private http: HttpClient) { }
+
+    // comparison of the original program and this version, day by day
+    getQueueModes(start: string, finish: string) {
+        return this.http.get<any>(this.queueModesUrl + start + '/' + finish).pipe(catchError(this.handleError));
+    }
 
     getGeneralStatisticsFromTo(start: string, finish: string) {
         return this.http.get(this.generalStatisticsFromToUrl + start + '/' + finish).pipe(catchError(this.handleError));
