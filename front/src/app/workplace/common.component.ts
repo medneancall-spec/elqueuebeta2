@@ -287,7 +287,8 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
     estimateMinutes(zones: number) {
         const p = this.item && this.item.talon ? this.item.talon.procedure : null;
         if (!p) return null;
-        const work = p.zoned ? (p.minutesPerZone || 0) * Math.max(zones || 0, 1) : (p.duration || 0);
+        const perZone = p.zoned && !p.fixedDuration;   // e.g. electro: all zones at once, the time is fixed
+        const work = perZone ? (p.minutesPerZone || 0) * Math.max(zones || 0, 1) : (p.duration || 0);
         const total = work + (p.prepTime || 0);
         return total > 0 ? total : null;
     }
