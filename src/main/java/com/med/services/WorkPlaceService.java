@@ -76,8 +76,10 @@ public class WorkPlaceService {
         // ordering rules are advice only: the doctor may start any procedure of the patient
         Procedure current = procedureService.getProcedure(talon.getProcedure().getId());
         boolean zoned = current != null && current.isZoned();
-        // mandatory zones at start - new queue logic only (original: zones are set during/after the procedure)
-        if (!queueRulesService.on()) zoned = false;
+        // mandatory zones at start - new queue logic only (original: zones are set during/after the procedure);
+        // not asked when the time does not depend on the zones ("Час не залежить від кількості ділянок":
+        // electro, manual therapy, ...) - the doctor can still add zones during the procedure
+        if (!queueRulesService.on() || (current != null && Boolean.TRUE.equals(current.getFixedDuration()))) zoned = false;
         if (zoned && (zones == null || zones < 1)) {
             throw new IllegalArgumentException("Вкажіть кількість ділянок перед початком процедури");
         }
@@ -92,7 +94,7 @@ public class WorkPlaceService {
         talon.setStart(LocalDateTime.now());
 
         talon.setDoctor(doctor);
-        talon.setZones(zoned ? zones : 1);
+        talon.setZones(zoned || (zones != null && zones >= 1) ? zones : 1);
         talon.setPlannedZones(zoned ? zones : 0);
         talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
         dispatcherService.invalidate();

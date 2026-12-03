@@ -272,8 +272,10 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
         this.alertService.subject.subscribe(() => { this.load(); });
     }
 
+    // zones are asked before the start (new logic, zoned procedure whose time depends on the zones)
     isZoned() {
-        return this.newQueue && this.item && this.item.talon && this.item.talon.procedure && this.item.talon.procedure.zoned;
+        const p = this.item && this.item.talon && this.item.talon.procedure;
+        return this.newQueue && p && p.zoned && !p.fixedDuration;
     }
 
     canStart() {
