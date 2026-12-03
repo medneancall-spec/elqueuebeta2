@@ -40,6 +40,14 @@ public class QueueRulesService {
     @Autowired
     TalonRepository talonRepository;
 
+    @Autowired
+    QueueModeService queueModeService;
+
+    /** Rules work only in the new queue logic; in the original logic everything below is switched off. */
+    public boolean on() {
+        return queueModeService.isNew();
+    }
+
     private Card card(int procedureId) {
         Procedure procedure = procedureService.getProcedure(procedureId);
         return procedure == null ? null : procedure.getCard();
@@ -57,6 +65,15 @@ public class QueueRulesService {
         return !FINISHED.contains(talon.getActivity());
     }
 
+    /**
+     * A procedure that will really be done today: switched on by reception (green), invited or running.
+     * Switched-off (red) procedures are not done today, so the rules do not wait for them.
+     */
+    private static boolean greenPending(Talon talon) {
+        return talon.getActivity() == Activity.ACTIVE || talon.getActivity() == Activity.INVITED
+            || talon.getActivity() == Activity.ON_PROCEDURE;
+    }
+
     private static boolean doneOrRunning(Talon talon) {
         return talon.getActivity() == Activity.EXECUTED || talon.getActivity() == Activity.ON_PROCEDURE;
     }
@@ -72,12 +89,14 @@ public class QueueRulesService {
 
     /** Another procedure of the talon's group is already running or done today. */
     public boolean groupAlreadyChosen(Talon talon, List<Talon> dayTalons) {
+        if (!on()) return false;
         return dayTalons.stream().anyMatch(o -> o != talon && (o.getId() == null || !o.getId().equals(talon.getId()))
             && sameOneOfGroup(procId(talon), procId(o)) && doneOrRunning(o));
     }
 
     /** Talons of the same group to switch off when "started" begins. */
     public List<Talon> siblingsToDeactivate(Talon started, List<Talon> dayTalons) {
+        if (!on()) return new ArrayList<>();
         return dayTalons.stream()
             .filter(o -> o.getId() != null && !o.getId().equals(started.getId()))
             .filter(o -> sameOneOfGroup(procId(started), procId(o)))
@@ -86,16 +105,14 @@ public class QueueRulesService {
             .collect(Collectors.toList());
     }
 
-    /** A switched-off sibling of a chosen group is not "pending" for the other rules. */
-    private boolean skippedSibling(Talon other, List<Talon> dayTalons) {
-        return other.getActivity() == Activity.NON_ACTIVE && groupAlreadyChosen(other, dayTalons);
-    }
-
     /**
-     * Returns the name of the procedure that blocks this talon right now, or null if it is allowed.
+     * Advice only (the rules never forbid anything, reception and doctors decide):
+     * returns the name of the procedure that is better done before this one, or null.
+     * Only procedures switched on today (green) are taken into account.
      * dayTalons - all talons of the same patient for the same day.
      */
     public String getBlocker(Talon talon, List<Talon> dayTalons) {
+        if (!on()) return null;
         Card card = card(procId(talon));
         if (card == null) return null;
         // "always last": waits while any other (not "last") procedure of the day is pending
@@ -103,13 +120,13 @@ public class QueueRulesService {
             for (Talon other : dayTalons) {
                 if (other.getId() != null && other.getId().equals(talon.getId())) continue;
                 Card oc = card(procId(other));
-                if (pending(other) && !skippedSibling(other, dayTalons) && (oc == null || !oc.isLast())) return "усі інші процедури";
+                if (greenPending(other) && (oc == null || !oc.isLast())) return "усі інші процедури";
             }
         }
         for (Talon other : dayTalons) {
             if (other.getId() != null && other.getId().equals(talon.getId())) continue;
             int otherId = procId(other);
-            if (list(card.getMustBeDoneBefore()).contains(otherId) && pending(other) && !skippedSibling(other, dayTalons)) {
+            if (list(card.getMustBeDoneBefore()).contains(otherId) && greenPending(other)) {
                 return other.getProcedure().getName();
             }
             if (list(card.getNotSameDay()).contains(otherId) && doneOrRunning(other)) {
@@ -128,10 +145,13 @@ public class QueueRulesService {
 
     /** Estimated end of a started procedure, using the current procedure settings. */
     public java.time.LocalDateTime plannedEnd(Talon talon) {
-        if (talon.getStart() == null) return null;
+        if (!on() || talon.getStart() == null) return null;   // original logic: no estimate
         Procedure procedure = procedureService.getProcedure(procId(talon));
         if (procedure == null) return null;
-        return talon.getStart().plusMinutes(procedure.estimateMinutes(talon.getZones()));
+        int minutes = procedure.estimateMinutes(talon.getZones());
+        // time of the procedure not filled in the procedure card: no estimate rather than a wrong one
+        if (minutes <= 0) return null;
+        return talon.getStart().plusMinutes(minutes);
     }
 
     // ------------------------------------------------------------------ capacity
@@ -171,6 +191,10 @@ public class QueueRulesService {
     }
 
     public boolean isVacant(Procedure procedure, List<Talon> talonsForToday) {
+        if (!on()) {   // original: patients on this procedure < number of places
+            return talonsForToday.stream().filter(t -> procId(t) == procedure.getId())
+                .filter(t -> t.getActivity() == Activity.ON_PROCEDURE).count() < procedure.getNumber();
+        }
         return busy(procedure, talonsForToday) < capacity(procedure, talonsForToday);
     }
 
@@ -180,6 +204,7 @@ public class QueueRulesService {
      * Returns false if setting "zones" for this talon would need a machine that is not free.
      */
     public boolean canHaveZones(Talon talon, int zones, List<Talon> talonsForToday) {
+        if (!on()) return true;
         Procedure procedure = procedureService.getProcedure(procId(talon));
         if (procedure == null || procedure.getSmallUnits() <= 0
             || zones <= procedure.getSmallUnitMaxZones()) return true;
@@ -207,6 +232,7 @@ public class QueueRulesService {
      * Filters talons generated for one patient and one date by the "interval" and "not same day" rules.
      */
     public List<Talon> applyGenerationRules(List<Talon> talons, String patientId, LocalDate date) {
+        if (!on()) return talons;
         List<Talon> result = new ArrayList<>();
         // 1. minimal interval in days
         for (Talon talon : talons) {

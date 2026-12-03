@@ -3,7 +3,10 @@ import { Subscription } from 'rxjs/Subscription';
 import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
 
 import { Procedure } from '../_models/index';
-import { ProcedureService, PatientService, AlertService } from '../_services/index';
+import { ProcedureService, PatientService, AlertService, PatientsQueueService } from '../_services/index';
+import { forkJoin } from 'rxjs/observable/forkJoin';
+import { of } from 'rxjs/observable/of';
+import { catchError } from 'rxjs/operators';
 
 @Component({
     templateUrl: './assign-procedure.modal.component.html',
@@ -18,7 +21,8 @@ export class PatientAssignProcedureModalComponent implements IModalDialog {
     constructor(
         private alertService: AlertService,
         private procedureService: ProcedureService,
-        private patientService: PatientService
+        private patientService: PatientService,
+        private queueService: PatientsQueueService
     ) { }
 
     dialogInit(_reference: ComponentRef<IModalDialog>, options: Partial<IModalDialogOptions<any>>) {
@@ -31,8 +35,10 @@ export class PatientAssignProcedureModalComponent implements IModalDialog {
         this.data = options.data;
         this.data.date = (new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000)).toISOString().slice(0, -14);
         this.data.appointed = 0;
-        this.sub = this.procedureService.getAll().subscribe(data => {
-            this.procedures = data.filter(p => p.active !== false);   // inactive procedures can not be assigned
+        this.sub = forkJoin(this.procedureService.getAll(),
+            this.queueService.getDispatch().pipe(catchError(() => of({ newQueue: false })))).subscribe(([data, plan]) => {
+            // new queue logic: inactive procedures can not be assigned; the original logic shows all, as before
+            this.procedures = plan && plan.newQueue ? data.filter(p => p.active !== false) : data;
             this.data.procedureId = this.procedures[0].id;
         });
     }

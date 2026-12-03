@@ -275,12 +275,7 @@ public class TalonService {
         dispatcherService.invalidate();
         Talon talon = this.getTalon(talonId);
         if (talon.getActivity().equals(Activity.ON_PROCEDURE)) return null;
-        // ordering rules: do not push a patient to a procedure he is not allowed to start yet
-        if (out) {
-            String blocker = queueRulesService.getBlocker(talon,
-                repository.findByDateAndPatientId(talon.getDate(), talon.getPatientId()));
-            if (blocker != null) throw new IllegalStateException("Процедура чекає: " + blocker);
-        }
+        // reception decides: "out of turn" always works, the ordering rules are advice only
         talon.setActivity(out ? Activity.INVITED : Activity.ACTIVE);
         return repository.save(talon);
     }

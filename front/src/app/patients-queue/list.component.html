@@ -169,7 +169,7 @@
                                         <span [ngClass]="{'fa fa-arrow-circle-up': talon.outOfTurn }"
                                             class="btn btn-{{Activity[talon.activity].cssClass}}">
                                             {{talon.procedure.name}} </span> <span>{{getTalonInfo(talon)}}</span>
-                                            <span *ngIf="talon.waitingFor" class="badge badge-warning ml-1">чекає: {{talon.waitingFor}}</span>
+                                            <span *ngIf="talon.waitingFor" class="badge badge-light border ml-1" title="Порада алгоритму, не заборона">краще після: {{talon.waitingFor}}</span>
                                             <span *ngIf="isRecommended(item, talon)" class="badge badge-info ml-1">рекомендовано далі</span>
                                     </p>
                                 </div>

@@ -80,6 +80,8 @@ public class DispatcherService {
 
     public static class DayPlan {
         public LocalDateTime calculatedAt;
+        /** which queue logic is switched on (the front shows the new features only for the new one) */
+        public boolean newQueue;
         public List<PatientPlan> patients = new ArrayList<>();
         /** procedureId -> planned patients in order (for doctors) */
         public Map<Integer, List<Map<String, Object>>> procedures = new LinkedHashMap<>();
@@ -136,6 +138,12 @@ public class DispatcherService {
     }
 
     public DayPlan planToday() {
+        if (!queueRulesService.on()) {   // original queue logic: no plan, no hints
+            DayPlan empty = new DayPlan();
+            empty.calculatedAt = LocalDateTime.now();
+            empty.newQueue = false;
+            return empty;
+        }
         LocalDateTime now = LocalDateTime.now().withSecond(0).withNano(0);
         List<Talon> today = talonRepository.findByDate(LocalDate.now());
         Map<Integer, Procedure> procedures = procedureService.getAll().stream()
@@ -209,11 +217,8 @@ public class DispatcherService {
                     s.remaining.add(t);
                     s.pendingIds.add(p.getId());
                     if (t.getActivity() == Activity.INVITED) s.invitedProcedure = p.getId();
-                } else if (t.getActivity() == Activity.NON_ACTIVE || t.getActivity() == Activity.TEMPORARY_NA) {
-                    // not active yet, but still blocks procedures that must wait for it
-                    // (except switched-off siblings of a chosen "one of" group)
-                    if (!queueRulesService.groupAlreadyChosen(t, talons)) s.pendingIds.add(p.getId());
                 }
+                // switched-off (red) procedures are not done today: the rules do not wait for them
             }
             sims.add(s);
         }
@@ -230,6 +235,9 @@ public class DispatcherService {
             active.sort(order);
             Sim s = active.get(0);
             Talon best = null; LocalDateTime bestStart = null; int bestScore = Integer.MIN_VALUE;
+            // the rules are advice: first try to follow them; if every remaining procedure would have
+            // to wait, plan them anyway (a patient is never left without a next procedure)
+            for (int pass = 0; pass < 2 && best == null; pass++)
             for (Talon t : s.remaining) {
                 Procedure p = procedures.get(procId(t));
                 Card card = p.getCard();
@@ -243,7 +251,7 @@ public class DispatcherService {
                     Procedure op = procedures.get(id);
                     return id != p.getId() && (op == null || op.getCard() == null || !op.getCard().isLast());
                 });
-                if (waits || sameDay || notLastYet) continue;
+                if (pass == 0 && (waits || sameDay || notLastYet)) continue;
                 if (s.invitedProcedure != null && s.invitedProcedure != p.getId()) continue;
                 List<LocalDateTime> machines = pools.get(poolKey(p));
                 if (machines == null || machines.isEmpty()) continue;
@@ -295,6 +303,7 @@ public class DispatcherService {
         }
 
         DayPlan day = new DayPlan();
+        day.newQueue = true;
         day.calculatedAt = now;
         for (Sim s : sims) {
             s.plan.finish = s.plan.plan.isEmpty()

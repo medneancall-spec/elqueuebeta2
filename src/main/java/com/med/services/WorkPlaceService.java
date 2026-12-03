@@ -73,15 +73,13 @@ public class WorkPlaceService {
 
         Talon talon = talonService.getTalon(talonId);
         if (talon == null || talon.getActivity().equals(Activity.ON_PROCEDURE)) return null;
-        // ordering rules: this procedure has to wait for another one
-        if (queueRulesService.isBlocked(talon)) return null;
+        // ordering rules are advice only: the doctor may start any procedure of the patient
         Procedure current = procedureService.getProcedure(talon.getProcedure().getId());
         boolean zoned = current != null && current.isZoned();
+        // mandatory zones at start - new queue logic only (original: zones are set during/after the procedure)
+        if (!queueRulesService.on()) zoned = false;
         if (zoned && (zones == null || zones < 1)) {
             throw new IllegalArgumentException("Вкажіть кількість ділянок перед початком процедури");
-        }
-        if (zoned && !queueRulesService.canHaveZones(talon, zones, talonService.getTalonsForToday())) {
-            throw new IllegalStateException("Немає вільного апарата для такої кількості зон");
         }
 
         Patient patient = patientService.getPatientWithTalons(talon.getPatientId());
@@ -318,10 +316,6 @@ public class WorkPlaceService {
     
     public Talon addZone(String talonId) {
     	Talon talon = talonService.getTalon(talonId);
-    	// e.g. the 2-channel electrotherapy unit: no free machine for more zones
-    	if (!queueRulesService.canHaveZones(talon, talon.getZones() + 1, talonService.getTalonsForToday())) {
-    		throw new IllegalStateException("Немає вільного апарата для такої кількості зон");
-    	}
     	talon.setZones(talon.getZones() + 1);
     	talon.setPlannedEnd(queueRulesService.plannedEnd(talon));
     	talon.setDesc(talon.getDesc() + userService.getCurrentUserInfo().getFullName() + ", " 

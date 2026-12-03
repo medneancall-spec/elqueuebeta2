@@ -16,7 +16,8 @@ export class SettingsFormComponent implements OnInit, OnDestroy {
         canteen: 0,
         extractionItemId: 'other',
         salaryItemId: 'other',
-        autoDispatch: false
+        autoDispatch: false,
+        newQueue: false
     };
     outcomeItems: any;
     sub: Subscription;
@@ -49,6 +50,7 @@ export class SettingsFormComponent implements OnInit, OnDestroy {
                 this.model = data;
                 if (this.model.salaryItemId == null) this.model.salaryItemId = 'other'; 
                 if (this.model.extractionItemId == null) this.model.extractionItemId = 'other';
+                this.model.newQueue = this.model.newQueue === true;
                 this.loading = false;
             },
             error => {

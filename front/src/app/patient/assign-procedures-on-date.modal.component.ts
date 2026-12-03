@@ -2,7 +2,7 @@ import { Component, ComponentRef, ViewChild } from '@angular/core';
 import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
 
 import { PatientService, AlertService, PatientsQueueService } from '../_services/index';
-import { APPOINTED_SLOTS, APPOINTED_SLOT_LIMIT, countBySlot, slotLabel } from '../_helpers/index';
+import { APPOINTED_SLOTS, APPOINTED_SLOTS_OLD, APPOINTED_SLOT_LIMIT, countBySlot, slotLabel } from '../_helpers/index';
 
 @Component({
     templateUrl: './assign-procedures-on-date.modal.component.html',
@@ -10,7 +10,8 @@ import { APPOINTED_SLOTS, APPOINTED_SLOT_LIMIT, countBySlot, slotLabel } from '.
 export class PatientAssignProceduresOnDateModalComponent implements IModalDialog {
 
     data: any;
-    appointedSlots = APPOINTED_SLOTS;
+    newQueue = false;                       // which queue logic is on (old = original booking list)
+    appointedSlots = APPOINTED_SLOTS_OLD;
     slotCounts: { [slot: number]: number } = {};
     slotLimit = APPOINTED_SLOT_LIMIT;
     slotLabel = slotLabel;
@@ -38,6 +39,14 @@ export class PatientAssignProceduresOnDateModalComponent implements IModalDialog
 
     // how many patients are already booked per slot for the chosen date (non-blocking warning)
     loadSlotCounts() {
+        this.queueService.getDispatch().subscribe(plan => {
+            this.newQueue = !!(plan && plan.newQueue);
+            this.appointedSlots = this.newQueue ? APPOINTED_SLOTS : APPOINTED_SLOTS_OLD;
+            if (this.newQueue) this.loadCounts();
+        }, () => { this.newQueue = false; this.appointedSlots = APPOINTED_SLOTS_OLD; });
+    }
+
+    loadCounts() {
         if (!this.data || !this.data.date) { this.slotCounts = {}; return; }
         this.queueService.getAll(this.data.date).subscribe(
             list => { this.slotCounts = countBySlot(list); },

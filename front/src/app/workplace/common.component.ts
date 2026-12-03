@@ -41,6 +41,7 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
     procedureId: number;
     procedureStarted = false;
     startZones: number = null;
+    newQueue = false;             // new queue logic: zones before start, estimates, next procedure
     nextForPatient: any = null;   // dispatcher: where the patient goes after this procedure   // mandatory for zoned procedures before start
     isUSI = false;
     model: any = { comment: '' };
@@ -82,9 +83,10 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
             this.loading = false;
             this.procedureStarted = ('ON_PROCEDURE' === this.item.talon.activity);
             this.service.getDispatch().subscribe(plan => {
+                this.newQueue = !!(plan && plan.newQueue);
                 const p = (plan.patients || []).find(x => x.patientId === this.patientId);
                 this.nextForPatient = p ? (p.plan || []).find(s => s.procedureId !== this.procedureId) : null;
-            }, () => { this.nextForPatient = null; });
+            }, () => { this.nextForPatient = null; this.newQueue = false; });
             this.isUSI = ('USI' === this.item.talon.procedure.procedureType);
 
             setTimeout(() => {
@@ -271,7 +273,7 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
     }
 
     isZoned() {
-        return this.item && this.item.talon && this.item.talon.procedure && this.item.talon.procedure.zoned;
+        return this.newQueue && this.item && this.item.talon && this.item.talon.procedure && this.item.talon.procedure.zoned;
     }
 
     canStart() {
@@ -291,6 +293,14 @@ export class WorkplaceCommonComponent implements OnInit, OnDestroy {
         const work = perZone ? (p.minutesPerZone || 0) * Math.max(zones || 0, 1) : (p.duration || 0);
         const total = work + (p.prepTime || 0);
         return total > 0 ? total : null;
+    }
+
+    // minutes the running procedure is already over its estimated end (0 if not)
+    overrunMinutes() {
+        const end = this.item && this.item.talon && this.item.talon.plannedEnd;
+        if (!end) return 0;
+        const m = Math.floor((Date.now() - new Date(end).getTime()) / 60000);
+        return m > 0 ? m : 0;
     }
 
     estimateEnd(zones: number) {

@@ -134,12 +134,12 @@
                         <div class="input-group-text">Час</div>
                         <select class="form-control" name="appointed" [(ngModel)]="data.appointed"
                             #appointed="ngModel">
-                            <option *ngFor="let slot of appointedSlots" [ngValue]="slot.value">{{slotLabel(slot, slotCounts)}}</option>
+                            <option *ngFor="let slot of appointedSlots" [ngValue]="slot.value">{{newQueue ? slotLabel(slot, slotCounts) : slot.label}}</option>
                         </select>
                     </div>
                 </div>
             </div>
-            <div class="col-12 mt-1 text-warning" *ngIf="(slotCounts[data.appointed] || 0) >= slotLimit">
+            <div class="col-12 mt-1 text-warning" *ngIf="newQueue && (slotCounts[data.appointed] || 0) >= slotLimit">
                 <i class="fa fa-exclamation-triangle"></i> На цей час уже записано {{slotCounts[data.appointed]}} пацієнтів
                 (рекомендовано не більше {{slotLimit}} на півгодини). Краще обрати інший час.
             </div>

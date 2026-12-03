@@ -25,10 +25,10 @@ import com.med.repository.QueueVisitRepository;
 import com.med.repository.TalonRepository;
 
 /**
- * Day-by-day comparison of the original program and this version (new queue logic).
- * The clinic switches the branches on the server day by day (there is no switch inside the program):
- * this version records the arrival of every patient (collection queueVisit), the original program does not.
- * So a day with recorded arrivals is a day of the new logic, a day without them is a day of the original.
+ * Day-by-day comparison of the old and the new queue logic.
+ * This version records the arrival of every patient (collection queueVisit) with the logic switched on
+ * at that moment ("Загальні налаштування -> Логіка черги"). The original program records nothing,
+ * so a day without records is a day of the original program (old logic).
  * The main comparable number is the stay from the first procedure to the end of the last one
  * (the original has no arrival time); the stay from activation is shown for the new days only.
  * It only records and reads data and never changes the work of the queue.
@@ -47,6 +47,10 @@ public class QueueStatService {
 
     public static final String NEW = "NEW";
     public static final String OLD = "OLD";
+    public static final String MIXED = "MIXED";
+
+    @Autowired
+    QueueModeService queueModeService;
 
     /** Called when reception activates a patient: the first activation of the day is the arrival time. */
     public void recordArrival(String patientId) {
@@ -55,7 +59,7 @@ public class QueueStatService {
             LocalDate today = LocalDate.now();
             String id = today + "_" + patientId;
             if (!visitRepository.existsById(id)) {
-                visitRepository.save(new QueueVisit(today, patientId, LocalDateTime.now(), NEW));
+                visitRepository.save(new QueueVisit(today, patientId, LocalDateTime.now(), queueModeService.modeName()));
             }
         } catch (Exception e) {
             // statistics must never break the work of reception
@@ -108,8 +112,19 @@ public class QueueStatService {
             if (lastEnd == null || end.isAfter(lastEnd)) lastEnd = end;
         }
 
-        // logic of the day: this version records arrivals, the original program does not
-        String mode = visits.isEmpty() ? OLD : NEW;
+        // logic of the day: what was switched on when the counted patients arrived;
+        // no records at all - the original program worked that day (old logic)
+        Map<String, Long> modes = (counted.isEmpty() ? new ArrayList<>(visits.values()) : counted).stream()
+            .filter(v -> v.getMode() != null)
+            .collect(Collectors.groupingBy(QueueVisit::getMode, Collectors.counting()));
+        String mode;
+        if (modes.isEmpty()) mode = OLD;
+        else if (modes.size() == 1) mode = modes.keySet().iterator().next();
+        else {
+            long total = modes.values().stream().mapToLong(Long::longValue).sum();
+            Map.Entry<String, Long> top = modes.entrySet().stream().max(Map.Entry.comparingByValue()).get();
+            mode = top.getValue() * 10 >= total * 9 ? top.getKey() : MIXED;   // switched during the day
+        }
 
         QueueDayStat s = new QueueDayStat();
         s.setId(date.toString());
@@ -162,7 +177,7 @@ public class QueueStatService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("days", days);
         out.put("summary", summary);
-        out.put("currentMode", NEW);
+        out.put("currentMode", queueModeService.modeName());
         return out;
     }
 }

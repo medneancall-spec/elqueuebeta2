@@ -16,7 +16,7 @@ export class QueueModesStatisticsComponent implements OnInit, OnDestroy {
     data: any;
     start: string;
     finish: string;
-    modeNames = { OLD: 'Стара (оригінальна програма)', NEW: 'Нова' };
+    modeNames = { OLD: 'Стара', NEW: 'Нова', MIXED: 'Змішаний день' };
 
     constructor(private service: StatisticService, private alertService: AlertService) {
         const today = new Date(Date.now() - (new Date()).getTimezoneOffset() * 60000);

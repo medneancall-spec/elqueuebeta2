@@ -1,10 +1,13 @@
 ﻿import { Component, ComponentRef, ViewChild, OnDestroy } from '@angular/core';
 import { IModalDialog, IModalDialogOptions } from 'ngx-modal-dialog';
 import { Subscription } from 'rxjs/Subscription';
+import { forkJoin } from 'rxjs/observable/forkJoin';
+import { of } from 'rxjs/observable/of';
+import { catchError } from 'rxjs/operators';
 
 import { ProcedureService, PatientService, AlertService, PatientsQueueService } from '../_services/index';
 import { Patient } from '../_models/index';
-import { APPOINTED_SLOTS, APPOINTED_SLOT_LIMIT, countBySlot, slotLabel } from '../_helpers/index';
+import { APPOINTED_SLOTS, APPOINTED_SLOTS_OLD, APPOINTED_SLOT_LIMIT, countBySlot, slotLabel } from '../_helpers/index';
 
 @Component({
     templateUrl: './create-patient.modal.component.html'
@@ -22,7 +25,8 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
     creating = false;
     search = '';
     patientId: string = null;
-    appointedSlots = APPOINTED_SLOTS;
+    newQueue = false;                       // which queue logic is on (old = original booking list)
+    appointedSlots = APPOINTED_SLOTS_OLD;
     slotCounts: { [slot: number]: number } = {};
     slotLimit = APPOINTED_SLOT_LIMIT;
     slotLabel = slotLabel;
@@ -37,8 +41,10 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
 
     dialogInit(_reference: ComponentRef<IModalDialog>, options: Partial<IModalDialogOptions<any>>) {
 
-        this.subProcedures = this.procedureService.getAll().subscribe(data => {
-            this.procedures = data.filter(p => p.active !== false);   // inactive procedures can not be assigned
+        this.subProcedures = forkJoin(this.procedureService.getAll(),
+            this.queueService.getDispatch().pipe(catchError(() => of({ newQueue: false })))).subscribe(([data, plan]) => {
+            // new queue logic: inactive procedures can not be assigned; the original logic shows all, as before
+            this.procedures = plan && plan.newQueue ? data.filter(p => p.active !== false) : data;
             this.data.procedureId = this.procedures[0].id;
             this.data.date = new Date().toISOString().split('T').shift();
             const hours = new Date().getHours();
@@ -63,6 +69,14 @@ export class CreatePatientModalComponent implements IModalDialog, OnDestroy {
 
     // how many patients are already booked per slot for the chosen date (non-blocking warning)
     loadSlotCounts() {
+        this.queueService.getDispatch().subscribe(plan => {
+            this.newQueue = !!(plan && plan.newQueue);
+            this.appointedSlots = this.newQueue ? APPOINTED_SLOTS : APPOINTED_SLOTS_OLD;
+            if (this.newQueue) this.loadCounts();
+        }, () => { this.newQueue = false; this.appointedSlots = APPOINTED_SLOTS_OLD; });
+    }
+
+    loadCounts() {
         if (!this.data || !this.data.date) { this.slotCounts = {}; return; }
         this.queueService.getAll(this.data.date).subscribe(
             list => { this.slotCounts = countBySlot(list); },

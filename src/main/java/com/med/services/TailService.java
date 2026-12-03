@@ -91,13 +91,9 @@ public class TailService {
         // recalculate vacancy first, so the queues show the current state (not the previous call's)
         this.setAllSemafors(talonsForToday);
 
-        // ordering rules: a talon that has to wait for another procedure is not shown in its queue
-        java.util.Map<String, List<Talon>> byPatient = talonsForToday.stream()
-            .collect(Collectors.groupingBy(Talon::getPatientId));
-        List<Talon> allowed = talonsForToday.stream().filter(talon ->
-            !talon.getActivity().equals(Activity.ACTIVE)
-            || queueRulesService.getBlocker(talon, byPatient.get(talon.getPatientId())) == null)
-            .collect(Collectors.toList());
+        // ordering rules are advice only: every patient is visible in all his queues
+        // (the automatic dispatcher below puts the recommended patients first)
+        List<Talon> allowed = talonsForToday;
 
         List<Tail> tails = allowed.stream().filter(talon ->
             talon.getActivity().equals(Activity.ACTIVE)
@@ -113,8 +109,11 @@ public class TailService {
                 	.filter(patient -> patient.getDelta() != null)
                     .sorted(
                         ( Comparator.comparing(Patient::getActivityLevel)
-                              // priority: "Бізнес" first, all other statuses are equal
-                              .thenComparing(patient -> patient.getStatus() == com.med.model.Status.BUSINESS ? 1 : 0)
+                              // priority: new logic - "Бізнес" first, other statuses equal;
+                              // original logic - status weight (Іноземець > ВІП > Бізнес > ...)
+                              .thenComparing(patient -> queueRulesService.on()
+                                  ? (patient.getStatus() == com.med.model.Status.BUSINESS ? 1 : 0)
+                                  : patient.getStatusLevel())
                               .thenComparing(Patient::getDelta) ).reversed()
                 ).collect(Collectors.toList()),
                 getSemaforSignal(tail.getKey().getId())
@@ -122,12 +121,23 @@ public class TailService {
 
         this.setAllSemafors(talonsForToday);
 
+        // advice for doctors: "краще після: ..." (the rules never forbid anything)
+        java.util.Map<String, List<Talon>> byPatient = talonsForToday.stream()
+            .collect(Collectors.groupingBy(Talon::getPatientId));
+        tails.forEach(tail -> tail.getPatients().forEach(p -> {
+            if (p.getTalon() != null && p.getTalon().getActivity() == Activity.ACTIVE)
+                p.getTalon().setWaitingFor(queueRulesService.getBlocker(p.getTalon(),
+                    byPatient.getOrDefault(p.getId(), java.util.Collections.emptyList())));
+        }));
+
         // automatic dispatcher: patients for whom this procedure is the recommended next one go first
         // (in planned order); on procedure and manually invited (blue arrow) patients always stay on top
-        if (settingsService.get().isAutoDispatchOn()) {
+        if (queueRulesService.on() && settingsService.get().isAutoDispatchOn()) {
             DispatcherService.DayPlan plan = dispatcherService.planTodayCached();
             java.util.Map<String, DispatcherService.Step> next = new java.util.HashMap<>();
             plan.patients.forEach(p -> { if (p.next != null) next.put(p.patientId, p.next); });
+            // advice: a patient who had better do another procedure first goes to the end of this queue
+            // (he stays visible and any doctor can take him)
             tails.forEach(tail -> {
                 List<Patient> sorted = new java.util.ArrayList<>(tail.getPatients());
                 sorted.sort(Comparator
@@ -136,6 +146,7 @@ public class TailService {
                         DispatcherService.Step s = next.get(p.getId());
                         return (s != null && s.procedureId == tail.getProcedureId()) ? 0 : 1;
                     })
+                    .thenComparing(p -> p.getTalon() != null && p.getTalon().getWaitingFor() != null ? 1 : 0)
                     .thenComparing(p -> {
                         DispatcherService.Step s = next.get(p.getId());
                         return (s != null && s.procedureId == tail.getProcedureId())

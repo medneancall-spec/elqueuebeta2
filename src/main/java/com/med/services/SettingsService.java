@@ -12,11 +12,16 @@ public class SettingsService {
     @Autowired
     SettingsRepository repository;
 
+    @Autowired
+    QueueModeService queueModeService;
+
     public Settings get() {
     	return repository.findAll().stream().findFirst().orElse(new Settings());
     }
 
     public Boolean update(Settings model) {
-    	return (repository.save(model) != null);
+    	boolean saved = repository.save(model) != null;
+        if (queueModeService != null) queueModeService.invalidate();   // the queue logic switch works at once
+    	return saved;
     }
 }

@@ -13,6 +13,21 @@ public class Settings {
     private String extractionItemId;
     private String salaryItemId;
 
+    // queue logic of the day: true = new (rules, capacity model, dispatcher), false/null = original
+    private Boolean newQueue;
+
+    public Boolean getNewQueue() {
+        return newQueue;
+    }
+
+    public void setNewQueue(Boolean newQueue) {
+        this.newQueue = newQueue;
+    }
+
+    public boolean isNewQueueOn() {
+        return Boolean.TRUE.equals(newQueue);
+    }
+
     // automatic dispatcher: orders doctors' queues by the day plan (false = hints only)
     private Boolean autoDispatch;
 
